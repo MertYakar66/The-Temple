@@ -11,7 +11,10 @@ slash commands; `docs/` holds load-on-demand depth.
 `claude/athlete-assistant-k4m7`; see `docs/ATHLETE_ASSISTANT.md` and
 `docs/IPHONE_CALENDAR.md` for behavior, data contracts, calendar/Siri integration
 and verification. The website was deployed on October 5, 2026 with explicit user
-authorization (Hosting version `a6fe7c40e0a0f66f`). Functions remain local and
+authorization (Hosting version `a6fe7c40e0a0f66f`), and again on October 13, 2026
+(owner-requested) with the PDF-accurate PowerBuilding program, the workout "Last time"
+panel and "Update upcoming workouts" (commit `fd3a73b`, pushed to the branch; HTML is
+now served `no-cache`). Functions remain local and
 undeployed; billing and the Functions API are disabled. Changes are not merged.
 The integration Firestore rules were deployed with user approval on October 5,
 2026 and read back to verify they match the tested local rules.

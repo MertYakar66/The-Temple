@@ -7,6 +7,13 @@ Functions for Siri. No backend server.
 - **Hosting target:** `myapp` → site `thetemple` → https://thetemple.web.app
 - **Functions region:** `us-central1` (Node 22)
 
+**October 13, 2026:** website redeployed at the owner's request from branch
+`claude/athlete-assistant-k4m7` (PowerBuilding rewrite, "Last time" panel, plan update).
+A read-only production backup was taken first (`backups/20261013_184802_backup.json`,
+via `NODE_PATH=functions/node_modules node scripts/backup.cjs`, since firebase-admin is
+not a root dependency). `firebase.json` now sends `Cache-Control: no-cache` for pages
+so phones pick up a new release on the next open; hashed JS/CSS stay immutable.
+
 **October 5, 2026 status:** the owner subsequently authorized website deployment.
 Hosting version `a6fe7c40e0a0f66f` went live at 15:08 Europe/Istanbul, including
 `/iphone-setup.html`. Billing and the Cloud Functions API remain disabled;
