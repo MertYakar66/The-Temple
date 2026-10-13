@@ -41,6 +41,7 @@ import {
 } from '../utils/workoutMetrics';
 import { kgToDisplay, getWeightUnit } from '../utils/weight';
 import { getDateStamp, parseDateStamp } from '../utils/date';
+import { useTrainingDays } from '../hooks/useTrainingDays';
 
 // Known display labels for the canonical mealTypes. Custom mealType strings
 // (anything not listed here) are humanized at render time via humanizeMealType.
@@ -177,7 +178,7 @@ export function History() {
   const selectedDateMacros = selectedDate ? getDailyMacros(format(selectedDate, 'yyyy-MM-dd')) : null;
 
   // Check if selected date had a workout for target calculation
-  const isTrainingDay = selectedDateWorkouts.length > 0;
+  const isTrainingDay = useTrainingDays().has(selectedDate ? getDateStamp(selectedDate) : '');
 
   // Calculate targets for the selected date
   const targets = {
@@ -768,7 +769,7 @@ function WorkoutCard({
                           : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
                       }`}
                     >
-                      {Math.round(kgToDisplay(set.weight, unitSystem) * 10) / 10}{weightUnit} × {set.reps}
+                      {Math.round(kgToDisplay(set.weight, unitSystem) * 10) / 10}{weightUnit} × {set.durationSeconds !== undefined ? `${set.durationSeconds}s` : set.reps}
                       {set.rir != null && (
                         <span className="ml-1 opacity-70">· {set.rir} RIR</span>
                       )}

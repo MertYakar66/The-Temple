@@ -3,6 +3,8 @@ import { format, parseISO } from 'date-fns';
 import { MapPin, Edit2, Trash2, X, Clock, ExternalLink } from 'lucide-react';
 import { useCalendarStore } from '../../store/useCalendarStore';
 import { getGoogleMapsUrl } from '../../utils/location';
+import { resolveCalendarEvent } from '../../utils/calendar';
+import { useAppCalendar } from '../../hooks/useAppCalendar';
 
 interface EventDetailPopoverProps {
   eventId: string;
@@ -12,12 +14,11 @@ interface EventDetailPopoverProps {
 }
 
 export function EventDetailPopover({ eventId, position, onEdit, onClose }: EventDetailPopoverProps) {
-  const events = useCalendarStore((s) => s.events);
-  const calendars = useCalendarStore((s) => s.calendars);
+  const { events, calendars } = useAppCalendar();
   const deleteEvent = useCalendarStore((s) => s.deleteEvent);
   const settings = useCalendarStore((s) => s.settings);
 
-  const event = events.find((e) => e.id === eventId && !e.isDeleted);
+  const event = resolveCalendarEvent(events, eventId);
   const calendar = useMemo(
     () => calendars.find((c) => c.id === event?.calendarId),
     [calendars, event?.calendarId]
@@ -32,7 +33,8 @@ export function EventDetailPopover({ eventId, position, onEdit, onClose }: Event
 
   const handleDelete = () => {
     if (window.confirm(`Delete "${event.title}"?`)) {
-      deleteEvent(eventId);
+      if (event.recurrenceRule || event.seriesMasterId) useCalendarStore.getState().deleteEventOccurrence(event);
+      else deleteEvent(eventId);
       onClose();
     }
   };
@@ -98,7 +100,7 @@ export function EventDetailPopover({ eventId, position, onEdit, onClose }: Event
           )}
 
           {/* Actions */}
-          <div className="flex items-center gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
+          {calendar?.isReadOnly ? <p className="text-xs text-gray-500 mt-3">Edit this appointment on your iPhone, then run Sync Temple Calendar.</p> : <div className="flex items-center gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
             <button
               onClick={() => onEdit(eventId)}
               className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium text-primary-600 dark:text-primary-400 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-lg transition-colors"
@@ -113,7 +115,7 @@ export function EventDetailPopover({ eventId, position, onEdit, onClose }: Event
               <Trash2 className="w-3.5 h-3.5" />
               Delete
             </button>
-          </div>
+          </div>}
         </div>
       </div>
     </>

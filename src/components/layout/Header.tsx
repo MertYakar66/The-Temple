@@ -13,6 +13,7 @@ export function Header({ title = 'TheTemple', showSettings = true }: HeaderProps
         <div className="text-xl font-bold text-gray-900 dark:text-white">{title}</div>
         {showSettings && (
           <Link
+            aria-label="Settings"
             to="/settings"
             className="p-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
           >

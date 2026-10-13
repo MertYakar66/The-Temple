@@ -26,6 +26,33 @@ const STUB_EXERCISE: Exercise = {
   tips: [],
 };
 
+describe('weight history stays consistent with profile weight', () => {
+  beforeEach(() => {
+    useStore.getState().resetStore();
+    useStore.getState().setUser({ id: 'qa', name: 'QA', height: 180, weight: 85, age: 30, trainingGoal: 'strength', experienceLevel: 'advanced', equipment: 'full_gym', unitSystem: 'metric', onboardingCompleted: true, createdAt: '', updatedAt: '' });
+    useStore.getState().addWeightEntry(85, undefined, '2026-10-04');
+    useStore.getState().addWeightEntry(84.5, undefined, '2026-10-05');
+  });
+  it('updates the profile when the latest entry weight is corrected', () => {
+    useStore.getState().updateWeightEntry(useStore.getState().weightEntries[0].id, { weight: 84.2 });
+    expect(useStore.getState().user?.weight).toBe(84.2);
+  });
+  it('keeps the latest weight when correcting older entries or notes', () => {
+    useStore.getState().updateWeightEntry(useStore.getState().weightEntries[1].id, { weight: 83 });
+    expect(useStore.getState().user?.weight).toBe(84.5);
+    useStore.getState().updateUser({ weight: 84 });
+    useStore.getState().updateWeightEntry(useStore.getState().weightEntries[0].id, { notes: 'Morning' });
+    expect(useStore.getState().user?.weight).toBe(84);
+  });
+  it('uses the new latest entry after moving a date or deleting the latest entry', () => {
+    const latestId = useStore.getState().weightEntries[0].id;
+    useStore.getState().updateWeightEntry(latestId, { date: '2026-10-03' });
+    expect(useStore.getState().user?.weight).toBe(85);
+    useStore.getState().deleteWeightEntry(useStore.getState().weightEntries[0].id);
+    expect(useStore.getState().user?.weight).toBe(84.5);
+  });
+});
+
 describe('useStore — Batch 1 null-emit invariants', () => {
   beforeEach(() => {
     useStore.getState().resetStore();
@@ -212,5 +239,58 @@ describe('useStore — getLastWorkoutForExercise occurrence disambiguation', () 
   it('returns undefined when no session has that many occurrences', () => {
     useStore.setState({ workoutSessions: [session('sess-1', ['only-one'])] });
     expect(useStore.getState().getLastWorkoutForExercise('squat', 2)).toBeUndefined();
+  });
+});
+
+describe('useStore — logging against previous numbers', () => {
+  beforeEach(() => {
+    useStore.getState().resetStore();
+  });
+
+  it('accepts RIR in half steps and rejects anything finer', () => {
+    useStore.getState().startWorkout('Test workout');
+    useStore.getState().addExerciseToSession(STUB_EXERCISE);
+    const exercise = useStore.getState().currentSession!.exercises[0];
+    const setId = exercise.sets[0].id;
+
+    useStore.getState().updateSet(exercise.id, setId, { rir: 2.5 });
+    expect(useStore.getState().currentSession!.exercises[0].sets[0].rir).toBe(2.5);
+    useStore.getState().updateSet(exercise.id, setId, { rir: 2.3 });
+    expect(useStore.getState().currentSession!.exercises[0].sets[0].rir).toBe(2.5);
+  });
+
+  it('pre-fills a manually added exercise from the last completed sets only, without old RIR or notes', () => {
+    const exercise = { ...STUB_EXERCISE, id: 'squat', name: 'Squat' };
+    useStore.setState({
+      workoutSessions: [
+        {
+          id: 'mon', name: 'Full Body 1', date: '2026-10-05', completed: true,
+          exercises: [{
+            id: 'we-mon', exerciseId: 'squat', exercise, restSeconds: 180,
+            sets: [
+              { id: 's1', reps: 5, weight: 110, completed: true, rir: 2, notes: 'grindy' },
+              { id: 's2', reps: 5, weight: 0, completed: false },
+            ],
+          }],
+        },
+        {
+          // Newer, but the squat was never actually performed.
+          id: 'thu', name: 'Full Body 3', date: '2026-10-08', completed: true,
+          exercises: [{
+            id: 'we-thu', exerciseId: 'squat', exercise, restSeconds: 180,
+            sets: [{ id: 's3', reps: 4, weight: 0, completed: false }],
+          }],
+        },
+      ],
+    });
+
+    useStore.getState().startWorkout('Freestyle');
+    useStore.getState().addExerciseToSession(exercise);
+    const sets = useStore.getState().currentSession!.exercises[0].sets;
+    expect(sets).toHaveLength(1);
+    expect(sets[0]).toMatchObject({ reps: 5, weight: 110, completed: false });
+    expect(sets[0]).not.toHaveProperty('rir');
+    expect(sets[0]).not.toHaveProperty('notes');
+    expect(findUndefinedPaths(useStore.getState().getCloudSyncData())).toEqual([]);
   });
 });

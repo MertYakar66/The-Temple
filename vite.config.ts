@@ -1,10 +1,24 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+
+// Firebase authorizes localhost, not the numeric loopback aliases. Keep both
+// dev and production previews on one origin before the auth SDK initializes.
+function localAuthOrigin(req: IncomingMessage, res: ServerResponse, next: () => void) {
+  const alias = /^(?:127\.0\.0\.1|\[::1\])(?::(\d+))?$/.exec(req.headers.host || '')
+  if (!alias) { next(); return }
+  res.writeHead(307, { Location: `http://localhost${alias[1] ? `:${alias[1]}` : ''}${req.url || '/'}`, 'Cache-Control': 'no-store' })
+  res.end()
+}
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), {
+    name: 'local-auth-origin',
+    configureServer(server) { server.middlewares.use(localAuthOrigin) },
+    configurePreviewServer(server) { server.middlewares.use(localAuthOrigin) },
+  }],
   build: {
     rollupOptions: {
       output: {

@@ -118,6 +118,8 @@ async function runBackup() {
     };
 
     try {
+        // Includes calendarTokens; users/data enumeration includes
+        // calendarConnection and calendarImport. Backups contain private keys.
         // List all top-level collections
         const collections = await db.listCollections();
         const collectionNames = collections.map((c) => c.id);

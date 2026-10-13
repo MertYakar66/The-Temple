@@ -50,6 +50,7 @@ export interface Exercise {
 }
 
 export interface WorkoutSet {
+  durationSeconds?: number;
   id: string;
   reps: number;
   weight: number; // in kg
@@ -71,6 +72,7 @@ export interface ExerciseGoal {
 }
 
 export interface WorkoutExercise {
+  trackingType?: 'reps' | 'duration';
   id: string;
   exerciseId: string;
   exercise: Exercise;
@@ -78,6 +80,7 @@ export interface WorkoutExercise {
   restSeconds: number;
   notes?: string;
   routineTarget?: {
+    prescription?: string;
     sets: number;
     reps: number;
     weight?: number;
@@ -86,6 +89,7 @@ export interface WorkoutExercise {
 }
 
 export interface WorkoutSession {
+  origin?: import('./training').WorkoutOrigin;
   id: string;
   name: string;
   date: string;
@@ -293,6 +297,7 @@ export interface DietStreak {
 // ============================================
 
 export interface CustomBlockExercise {
+  exerciseId?: string;
   name: string;
   lastSetIntensity: string;
   warmup: string;

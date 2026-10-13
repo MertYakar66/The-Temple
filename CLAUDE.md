@@ -7,6 +7,15 @@ slash commands; `docs/` holds load-on-demand depth.
 
 ## What this is
 
+**Current local feature work:** dated programs and the Home athlete assistant on
+`claude/athlete-assistant-k4m7`; see `docs/ATHLETE_ASSISTANT.md` and
+`docs/IPHONE_CALENDAR.md` for behavior, data contracts, calendar/Siri integration
+and verification. The website was deployed on October 5, 2026 with explicit user
+authorization (Hosting version `a6fe7c40e0a0f66f`). Functions remain local and
+undeployed; billing and the Functions API are disabled. Changes are not merged.
+The integration Firestore rules were deployed with user approval on October 5,
+2026 and read back to verify they match the tested local rules.
+
 TheTemple is a personal fitness/life PWA. Live at https://thetemple.web.app.
 Mobile-first. Three product modules + one integration:
 
@@ -27,7 +36,7 @@ Mobile-first. Three product modules + one integration:
 React 19 + TypeScript + Vite. Zustand (with `persist` middleware) for state.
 Firebase Auth + Firestore for cloud. Tailwind for styling. Recharts for charts.
 `react-router-dom` v7. `date-fns` for dates. Cloud Functions in `functions/`
-(Node 20, `firebase-admin`). No backend server — client + serverless only.
+(Node 22, `firebase-admin`). No backend server — client + serverless only.
 
 ## Pre-finish gates
 
@@ -169,8 +178,11 @@ Break these and things break **silently**.
 7. **Soft-delete for calendar events.** `CalendarEvent.isDeleted` flag, never
    hard-delete. Filter on read.
 8. **One Firestore doc per module per user.** Paths:
-   `users/{uid}/data/workout`, `.../diet`, `.../calendar`, `.../siriConfig`.
-   Top-level `siriTokens/{token}` is the lookup index for Cloud Functions. The
+   `users/{uid}/data/workout`, `.../diet`, `.../calendar`, `.../siriConfig`,
+   `.../calendarConnection`, `.../calendarImport`. The last two are direct
+   integration documents, excluded from debounced store sync.
+   Top-level `siriTokens/{token}` and `calendarTokens/{sha256(token)}` are
+   capability indexes for Cloud Functions. The
    security rules in `firestore.rules` only let users read/write their own
    subtree — the Siri Cloud Functions bypass rules via the Admin SDK.
 9. **Persisted store version migrations live in the store options.** See
@@ -217,13 +229,13 @@ Batch-6 bundle-size finding. The Diet-plans feature (goal-based plans +
 `activeDietId` slice) also landed. All feature branches are merged and pruned —
 `main` is the single source of truth.
 
-**Still genuinely pending:** the Siri **Cloud Functions** work (Batch 5 — the
-`todayDateString` UTC fallback in `functions/src/index.ts` and server-side
-recurrence expansion; `functions/` is untouched) and the **calendar recurrence
-engine** hardening (Batch 4 — `src/utils/calendar.ts`). Two Batch-6 side findings
-remain open: `useStore.startWorkout` undefined `routineId`, and the
-`Settings.tsx` data-export filename's banned `toISOString().split('T')[0]`.
-Tracked in `docs/AUDIT_STATE.md`; pending, not blocking.
+**Website released; backend/device acceptance pending:** Siri now consumes
+dated plans, validates/falls back to stored timezone, and expands calendar
+recurrences. iPhone integration adds a private workout subscription and a
+Shortcuts Calendar/Reminders bridge. New programs use dates only and match existing
+iPhone Workout slots; the sync response prepares per-occurrence completion notes.
+Device writeback remains unverified. See `docs/IPHONE_CALENDAR.md`. Client recurrence
+hardening and Batch-6 side findings are also local, not yet merged.
 
 ## Repo conventions
 

@@ -44,7 +44,18 @@ export function DietRecipeEditor() {
 
   const [recipeName, setRecipeName] = useState(existing?.name ?? '');
   const [servings, setServings] = useState(existing?.servings ?? 1);
-  const [ingredients, setIngredients] = useState<RecipeIngredient[]>(existing?.ingredients ?? []);
+  const [ingredients, setIngredients] = useState<RecipeIngredient[]>(() => {
+    // Older recipes can contain the same food more than once. Keep their total
+    // portion, but give each food one row so edits cannot affect several rows.
+    const combined = new Map<string, RecipeIngredient>();
+    for (const ingredient of existing?.ingredients ?? []) {
+      const previous = combined.get(ingredient.foodId);
+      combined.set(ingredient.foodId, previous
+        ? { ...previous, quantity: previous.quantity + ingredient.quantity }
+        : { ...ingredient });
+    }
+    return [...combined.values()];
+  });
   const [searchQuery, setSearchQuery] = useState('');
   const [showFoodPicker, setShowFoodPicker] = useState(false);
 
@@ -62,7 +73,11 @@ export function DietRecipeEditor() {
       food,
       quantity: 1,
     };
-    setIngredients([...ingredients, newIngredient]);
+    setIngredients((current) => current.some((ingredient) => ingredient.foodId === food.id)
+      ? current.map((ingredient) => ingredient.foodId === food.id
+        ? { ...ingredient, quantity: ingredient.quantity + 1 }
+        : ingredient)
+      : [...current, newIngredient]);
     setShowFoodPicker(false);
     setSearchQuery('');
   };
@@ -124,7 +139,7 @@ export function DietRecipeEditor() {
       });
     }
 
-    navigate('/diet/meals');
+    navigate('/diet/meals?tab=recipes');
   };
 
   if (showFoodPicker) {
@@ -192,7 +207,7 @@ export function DietRecipeEditor() {
       <header className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 z-10">
         <div className="flex items-center justify-between">
           <button
-            onClick={() => navigate('/diet/meals')}
+            onClick={() => navigate('/diet/meals?tab=recipes')}
             className="flex items-center text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
           >
             <ChevronLeft className="w-5 h-5 mr-1" />
@@ -218,8 +233,9 @@ export function DietRecipeEditor() {
       <div className="px-4 py-6 space-y-6">
         {/* Recipe Name */}
         <div>
-          <label className="input-label">Recipe Name</label>
+          <label htmlFor="recipe-name" className="input-label">Recipe Name</label>
           <input
+            id="recipe-name"
             type="text"
             value={recipeName}
             onChange={(e) => setRecipeName(e.target.value)}
@@ -233,6 +249,7 @@ export function DietRecipeEditor() {
           <label className="input-label">Servings</label>
           <div className="flex items-center gap-3">
             <button
+              aria-label="Decrease recipe servings"
               onClick={() => setServings(Math.max(1, servings - 1))}
               className="w-10 h-10 bg-gray-100 dark:bg-gray-700 rounded-full text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-900 dark:text-white"
             >
@@ -242,6 +259,7 @@ export function DietRecipeEditor() {
               {servings}
             </span>
             <button
+              aria-label="Increase recipe servings"
               onClick={() => setServings(servings + 1)}
               className="w-10 h-10 bg-gray-100 dark:bg-gray-700 rounded-full text-lg font-bold hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-900 dark:text-white"
             >
@@ -291,6 +309,7 @@ export function DietRecipeEditor() {
                         </p>
                         <div className="flex items-center gap-2 mt-2">
                           <button
+                            aria-label={`Decrease ${ing.food.name} quantity`}
                             onClick={() => updateIngredientQuantity(ing.foodId, Math.max(0.25, ing.quantity - 0.25))}
                             className="w-8 h-8 bg-gray-100 dark:bg-gray-700 rounded-full text-sm font-bold hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-900 dark:text-white"
                           >
@@ -300,6 +319,7 @@ export function DietRecipeEditor() {
                             {ing.quantity}x
                           </span>
                           <button
+                            aria-label={`Increase ${ing.food.name} quantity`}
                             onClick={() => updateIngredientQuantity(ing.foodId, ing.quantity + 0.25)}
                             className="w-8 h-8 bg-gray-100 dark:bg-gray-700 rounded-full text-sm font-bold hover:bg-gray-200 dark:hover:bg-gray-600 text-gray-900 dark:text-white"
                           >
@@ -308,6 +328,7 @@ export function DietRecipeEditor() {
                         </div>
                       </div>
                       <button
+                        aria-label={`Remove ${ing.food.name}`}
                         onClick={() => removeIngredient(ing.foodId)}
                         className="p-2 text-gray-400 hover:text-red-500"
                       >

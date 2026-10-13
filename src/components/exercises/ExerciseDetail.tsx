@@ -47,7 +47,7 @@ export function ExerciseDetail({ exercise, onBack }: ExerciseDetailProps) {
   const fmtWeight = (kg: number) =>
     Math.round(kgToDisplay(kg, unitSystem) * 10) / 10;
   const fmtSet = (set: WorkoutSet) =>
-    `${fmtWeight(set.weight)}${weightUnit} × ${set.reps}`;
+    `${fmtWeight(set.weight)}${weightUnit} × ${set.durationSeconds !== undefined ? `${set.durationSeconds}s` : set.reps}`;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">

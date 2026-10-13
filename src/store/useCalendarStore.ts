@@ -23,6 +23,7 @@ import type {
   Invitation,
 } from '../types/calendar';
 import { DEFAULT_CALENDAR_SETTINGS, DEFAULT_CALENDAR_COLORS } from '../types/calendar';
+import { resolveCalendarEvent } from '../utils/calendar';
 
 interface CalendarState {
   // Events
@@ -30,6 +31,7 @@ interface CalendarState {
   addEvent: (event: Omit<CalendarEvent, 'id' | 'createdAt' | 'updatedAt' | 'isDeleted'>) => string;
   updateEvent: (id: string, updates: Partial<CalendarEvent>) => void;
   deleteEvent: (id: string) => void;
+  deleteEventOccurrence: (event: CalendarEvent) => void;
   deleteEventSeries: (seriesMasterId: string) => void;
   getEvent: (id: string) => CalendarEvent | undefined;
 
@@ -137,6 +139,10 @@ export const useCalendarStore = create<CalendarState>()(
       },
 
       deleteEvent: (id) => {
+        const resolved = resolveCalendarEvent(get().events, id);
+        if (resolved?.seriesMasterId && !get().events.some((event) => event.id === id)) {
+          get().deleteEventOccurrence(resolved); return;
+        }
         set((state) => ({
           events: state.events.map((e) =>
             e.id === id ? { ...e, isDeleted: true, updatedAt: new Date().toISOString() } : e
@@ -152,6 +158,15 @@ export const useCalendarStore = create<CalendarState>()(
               : e
           ),
         }));
+      },
+
+      deleteEventOccurrence: (event) => {
+        const masterId = event.seriesMasterId || event.id;
+        const originalDate = event.originalDate || event.startDate;
+        const existing = get().events.find((item) => item.isRecurrenceException && item.seriesMasterId === masterId && item.originalDate === originalDate);
+        const tombstone: CalendarEvent = { ...event, id: existing?.id || uuidv4(), seriesMasterId: masterId,
+          originalDate, isRecurrenceException: true, recurrenceRule: null, isDeleted: true, updatedAt: new Date().toISOString() };
+        set((state) => ({ events: [...state.events.filter((item) => item.id !== tombstone.id), tombstone] }));
       },
 
       getEvent: (id) => get().events.find((e) => e.id === id && !e.isDeleted),
@@ -283,7 +298,11 @@ export const useCalendarStore = create<CalendarState>()(
     }),
     {
       name: 'calendar-storage',
-      version: 1,
+      version: 2,
+      migrate: (persistedState) => {
+        const state = persistedState as Partial<CalendarState>;
+        return { ...state, settings: { ...initialSettings, ...state.settings, showTrainingSchedule: true } };
+      },
     }
   )
 );

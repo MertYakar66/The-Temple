@@ -5,6 +5,12 @@ rules-of-the-road that bind every store/page/component see `DATA_POLICY.md`.
 
 ## Workout
 
+**Local athlete-assistant branch:** also includes `Programs`, `ProgramEditor`,
+`ScheduledWorkout`, and `DailyBriefing`. `customPrograms` / `trainingPlans` are
+persisted at workout version 5; sessions link to dated occurrences and replace
+manual completion ticks. Calendar renders a derived workout-plan calendar. See
+`ATHLETE_ASSISTANT.md` for the current flow and data contracts (not yet deployed).
+
 **Pages:** `Workout`, `Routines`, `RoutineEditor`, `RoutineDetail`, `Exercises`, `Progress`,
 `History`, `WorkoutTemplates`, `Blocks`.
 
@@ -98,19 +104,23 @@ on a month with many events caused jank.
 ## Siri
 
 **Client:**
-- `src/lib/siriToken.ts` — generate (32 random bytes → 4×8 char base62, dashed), revoke, load.
-  Generation revokes any prior token first.
-- `src/pages/SiriSetup.tsx` — UI to view/copy/regenerate/revoke. Auto-fills timezone in URLs
-  shown to the user.
+- `src/lib/siriToken.ts` — 128-bit random token, atomic rotation/revocation, load.
+- `src/pages/SiriSetup.tsx` — copy key/endpoint, test response, named Shortcut setup.
 
 **Server:** `functions/src/index.ts`. Each endpoint:
-1. `authenticateToken(req)` — token from header or query, regex-validated, cached.
+1. Validate token from header or legacy query against index AND current config, uncached.
 2. Read `users/{uid}/data/{calendar,workout,diet}` via Admin SDK.
 3. Format as conversational text.
 4. Respond `{ text }` (Siri reads via "Get Dictionary Value" → "Speak Text" in the Shortcut).
 
-**Pitfall:** All Firestore reads are defensive — `safeArray` returns `[]` for missing/wrong-type
-fields. Don't assume any field exists. Users may have partial data.
+**Timezone:** explicit invalid timezone returns 400. Omitted timezone uses stored
+config; missing both returns 400. Dated programs take precedence over routines.
+
+**iPhone Calendar:** `CalendarConnect` + `calendarConnection.ts` manage separate
+subscription/import capabilities; `IphoneCalendarProvider` merges read-only live
+snapshots into `useAppCalendar`. Backend `calendarConnection.ts` handles ICS/POST,
+`assistant.ts` projects workouts, `agenda.ts` expands server recurrence. See
+`IPHONE_CALENDAR.md` for cloud paths, limits, release and device acceptance.
 
 **User docs:** `docs/siri-integration.md` walks through deployment + shortcut creation
 in detail.

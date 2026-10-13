@@ -2,6 +2,7 @@
 // Block-based training program
 
 export interface BlockExercise {
+  exerciseId?: string;
   name: string;
   lastSetIntensity: string;
   warmup: string;
@@ -10,8 +11,8 @@ export interface BlockExercise {
   rirS1: string;
   rirS2: string;
   rest: string;
-  substitutions?: { sub1?: string; sub2?: string };
-  note?: string;
+  substitutions?: { sub1?: string; sub2?: string } | null;
+  note?: string | null;
 }
 
 export interface BlockDay {
@@ -224,8 +225,8 @@ function ex(
     rirS1,
     rirS2,
     rest,
-    substitutions: info ? { sub1: info.sub1, sub2: info.sub2 } : undefined,
-    note: info?.note,
+    ...(info?.sub1 || info?.sub2 ? { substitutions: { ...(info.sub1 ? { sub1: info.sub1 } : {}), ...(info.sub2 ? { sub2: info.sub2 } : {}) } } : {}),
+    ...(info?.note ? { note: info.note } : {}),
   };
 }
 

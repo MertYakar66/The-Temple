@@ -56,6 +56,9 @@ export interface Attendee {
 // ============================================
 
 export interface CalendarEvent {
+  /** Read-only projection metadata, never an Apple event edit instruction. */
+  sourceEventId?: string;
+  sourceCalendarName?: string;
   id: string;
   calendarId: string;
   title: string;
@@ -104,6 +107,7 @@ export interface CalendarContainer {
 // ============================================
 
 export interface CalendarSettings {
+  showTrainingSchedule?: boolean;
   defaultCalendarId: string;
   defaultEventDuration: number; // minutes
   defaultAlertMinutes: number;
@@ -152,6 +156,7 @@ export const DEFAULT_CALENDAR_COLORS = [
 ];
 
 export const DEFAULT_CALENDAR_SETTINGS: CalendarSettings = {
+  showTrainingSchedule: true,
   defaultCalendarId: '',
   defaultEventDuration: 60,
   defaultAlertMinutes: 15,

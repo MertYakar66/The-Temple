@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useTrainingDays } from '../hooks/useTrainingDays';
 import {
   Trophy,
   TrendingUp,
@@ -39,6 +40,7 @@ type TimeRange = '7d' | '30d' | '90d' | 'all';
 type ProgressTab = 'workout' | 'nutrition' | 'body';
 
 export function Progress() {
+  const trainingDays = useTrainingDays();
   const workoutSessions = useStore((state) => state.workoutSessions);
   const personalRecords = useStore((state) => state.personalRecords);
   const exercises = useStore((state) => state.exercises);
@@ -200,13 +202,12 @@ export function Progress() {
       agg.protein += entry.macros.protein;
       macrosByDay.set(entry.date, agg);
     }
-    const workoutDays = new Set(workoutSessions.map((ws) => ws.date));
 
     const days = eachDayOfInterval({ start: rangeStart, end: today });
     return days.map((day) => {
       const dayStr = getDateStamp(day);
       const macros = macrosByDay.get(dayStr) ?? { calories: 0, protein: 0 };
-      const hasWorkout = workoutDays.has(dayStr);
+      const hasWorkout = trainingDays.has(dayStr);
       const targets = {
         calories: dietSettings.goals.dailyCalories + (hasWorkout ? dietSettings.goals.trainingDayCalorieAdjustment : 0),
         protein: dietSettings.goals.dailyProtein + (hasWorkout ? dietSettings.goals.trainingDayProteinAdjustment : 0),
@@ -220,7 +221,7 @@ export function Progress() {
         logged: macros.calories > 0,
       };
     });
-  }, [foodLog, workoutSessions, rangeStart, today, dietSettings]);
+  }, [foodLog, trainingDays, rangeStart, today, dietSettings]);
 
   // Calculate diet stats
   const daysWithLogging = dietTrackingData.filter(d => d.logged).length;
@@ -266,6 +267,8 @@ export function Progress() {
       <div className="flex gap-2">
         <button
           onClick={() => setActiveTab('workout')}
+          aria-label="Workout"
+          aria-pressed={activeTab === 'workout'}
           className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-medium transition-colors ${
             activeTab === 'workout'
               ? 'bg-primary-600 text-white'
@@ -277,6 +280,8 @@ export function Progress() {
         </button>
         <button
           onClick={() => setActiveTab('nutrition')}
+          aria-label="Nutrition"
+          aria-pressed={activeTab === 'nutrition'}
           className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-medium transition-colors ${
             activeTab === 'nutrition'
               ? 'bg-primary-600 text-white'
@@ -288,6 +293,8 @@ export function Progress() {
         </button>
         <button
           onClick={() => setActiveTab('body')}
+          aria-label="Body"
+          aria-pressed={activeTab === 'body'}
           className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-medium transition-colors ${
             activeTab === 'body'
               ? 'bg-primary-600 text-white'

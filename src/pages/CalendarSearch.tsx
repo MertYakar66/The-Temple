@@ -3,12 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronLeft, Search, X } from 'lucide-react';
 import { format, parseISO } from 'date-fns';
 import { useCalendarStore } from '../store/useCalendarStore';
+import { useAppCalendar } from '../hooks/useAppCalendar';
 import { searchEvents, formatEventTime } from '../utils/calendar';
 
 export function CalendarSearch() {
   const navigate = useNavigate();
-  const events = useCalendarStore((s) => s.events);
-  const calendars = useCalendarStore((s) => s.calendars);
+  const { events, calendars } = useAppCalendar();
   const settings = useCalendarStore((s) => s.settings);
 
   const visibleIds = useMemo(

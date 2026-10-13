@@ -26,11 +26,17 @@ Plus body weight tracking with progress charts.
 
 React 19 + TypeScript + Vite. Zustand (with `persist` middleware) for state. Firebase Auth +
 Firestore for cloud. Tailwind for styling. Recharts. `react-router-dom` v7. `date-fns`. Cloud
-Functions in `functions/` (Node 20, firebase-admin). No backend server — everything is
+Functions in `functions/` (Node 22, firebase-admin). No backend server — everything is
 client + serverless.
 
 ## Deploy state
 
+- **Latest verified release:** October 5, 2026, 15:08 Europe/Istanbul. Hosting
+  version `a6fe7c40e0a0f66f` is live, including the
+  [iPhone setup guide](https://thetemple.web.app/iphone-setup.html). Source remains
+  uncommitted and unmerged on `claude/athlete-assistant-k4m7`. Billing and the
+  Cloud Functions API remain disabled; Siri/calendar services and actual iPhone
+  import are not live. See `INTEGRATION_VERIFICATION.md` for release evidence.
 - **Hosting:** `the-temple-f195e` Firebase project, hosting target `myapp` →
   `thetemple.web.app`. Deploy via `firebase deploy --only hosting:myapp`.
 - **Functions:** four endpoints in `us-central1` (`siriDailyBriefing`, `siriSchedule`,
@@ -48,6 +54,13 @@ Roughly: everything described in `MODULES.md` is shipped and working. The gaps a
 "What's in flight" and "Known risks".
 
 ## What's in flight
+
+**October 4 local implementation:** the athlete assistant and editable multiweek
+programs are implemented on `claude/athlete-assistant-k4m7`, not yet merged or
+deployed. `ATHLETE_ASSISTANT.md` is the current behavior/data/verification record.
+It also addresses client recurrence and the two Batch-6 side findings described
+below. Those older entries describe the merged-main baseline. The subsequent Siri
+and iPhone integration is also implemented locally; see `IPHONE_CALENDAR.md`.
 
 A multi-batch audit is mid-flight. See `AUDIT_STATE.md` for per-batch detail.
 

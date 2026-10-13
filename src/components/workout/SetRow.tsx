@@ -4,6 +4,7 @@ import type { WorkoutSet, UnitSystem } from '../../types';
 import { kgToDisplay, displayToKg, getWeightUnit } from '../../utils/weight';
 
 interface SetRowProps {
+  trackingType?: 'reps' | 'duration';
   set: WorkoutSet;
   index: number;
   onUpdate: (updates: Partial<WorkoutSet>) => void;
@@ -13,8 +14,10 @@ interface SetRowProps {
   previousSet?: WorkoutSet;
 }
 
-export function SetRow({ set, index, onUpdate, onRemove, onToggleComplete, unitSystem, previousSet }: SetRowProps) {
+export function SetRow({ set, index, onUpdate, onRemove, onToggleComplete, unitSystem, previousSet, trackingType = 'reps' }: SetRowProps) {
   const [showNotes, setShowNotes] = useState(false);
+  const timed = trackingType === 'duration';
+  const quantity = timed ? set.durationSeconds ?? 0 : set.reps;
 
   // Convert stored kg to display unit
   const displayWeight = set.weight ? Math.round(kgToDisplay(set.weight, unitSystem) * 10) / 10 : '';
@@ -48,6 +51,9 @@ export function SetRow({ set, index, onUpdate, onRemove, onToggleComplete, unitS
 
         <input
           type="number"
+          aria-label={`Set ${index + 1} weight in ${weightUnit}`}
+          min="0"
+          step="any"
           value={displayWeight}
           onChange={handleWeightChange}
           placeholder={prevWeight}
@@ -58,21 +64,31 @@ export function SetRow({ set, index, onUpdate, onRemove, onToggleComplete, unitS
 
         <input
           type="number"
-          value={set.reps || ''}
-          onChange={(e) => onUpdate({ reps: parseInt(e.target.value) || 0 })}
-          placeholder={prevReps}
+          aria-label={`Set ${index + 1} ${timed ? 'seconds' : 'reps'}`}
+          min="0"
+          step="1"
+          value={quantity || ''}
+          onChange={(e) => onUpdate(timed ? { durationSeconds: parseInt(e.target.value) || 0 } : { reps: parseInt(e.target.value) || 0 })}
+          placeholder={timed ? String(previousSet?.durationSeconds ?? 0) : prevReps}
           className="w-12 px-1 py-2 text-center border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
           disabled={set.completed}
         />
-        <span className="text-xs text-gray-500 dark:text-gray-400">reps</span>
+        <span className="text-xs text-gray-500 dark:text-gray-400">{timed ? 'sec' : 'reps'}</span>
 
         <input
           type="number"
+          aria-label={`Set ${index + 1} RIR`}
           value={set.rir ?? ''}
-          onChange={(e) => onUpdate({ rir: e.target.value === '' ? null : parseInt(e.target.value) })}
+          // Snap to the nearest half step within 0-10 so a typed value never silently vanishes.
+          onChange={(e) => {
+            const value = parseFloat(e.target.value);
+            onUpdate({ rir: e.target.value === '' || !Number.isFinite(value) ? null : Math.min(10, Math.max(0, Math.round(value * 2) / 2)) });
+          }}
           placeholder={prevRir}
+          inputMode="decimal"
           min="0"
-          max="5"
+          max="10"
+          step="0.5"
           className="w-10 px-1 py-2 text-center border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white text-sm"
           disabled={set.completed}
         />
@@ -93,6 +109,9 @@ export function SetRow({ set, index, onUpdate, onRemove, onToggleComplete, unitS
 
         <button
           onClick={onToggleComplete}
+          aria-label={`${set.completed ? 'Undo' : 'Complete'} set ${index + 1}`}
+          disabled={!set.completed && quantity < 1}
+          title={quantity < 1 ? `Enter ${timed ? 'seconds' : 'reps'} before completing this set` : undefined}
           className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors ${set.completed
               ? 'bg-success-500 text-white'
               : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
@@ -103,6 +122,7 @@ export function SetRow({ set, index, onUpdate, onRemove, onToggleComplete, unitS
 
         <button
           onClick={onRemove}
+          aria-label={`Remove set ${index + 1}`}
           className="w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-red-100 hover:text-red-600 dark:hover:bg-red-900/30 dark:hover:text-red-400 flex items-center justify-center transition-colors"
         >
           <X className="w-4 h-4" />

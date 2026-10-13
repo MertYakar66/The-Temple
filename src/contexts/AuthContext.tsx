@@ -207,6 +207,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
         state.exerciseGoals === prevState.exerciseGoals &&
         state.blockCustomizations === prevState.blockCustomizations &&
         state.completedBlockDays === prevState.completedBlockDays
+        && state.customPrograms === prevState.customPrograms
+        && state.trainingPlans === prevState.trainingPlans
       ) return;
       debouncedSaveWorkoutData(uid, state.getCloudSyncData());
     });
@@ -468,11 +470,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
     // sync permanently stopped (edits silently not syncing until a reload).
     stopSync();
     try {
-      try {
-        await revokeSiriToken(uid);
-      } catch {
-        // Siri token may not exist — continue.
-      }
+      // Missing config is a harmless no-op; failed revocation must not leave
+      // a live capability behind after account deletion.
+      await revokeSiriToken(uid);
       await deleteUserCloudData(uid);
     } catch (error) {
       // Cloud delete failed; the account still exists and the user is still

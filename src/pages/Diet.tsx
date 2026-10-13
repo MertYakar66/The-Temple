@@ -1,6 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { format, addDays, subDays } from 'date-fns';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { format, addDays, subDays, isValid } from 'date-fns';
 import {
   Plus,
   ChevronLeft,
@@ -12,6 +11,8 @@ import {
 } from 'lucide-react';
 import { useDietStore } from '../store/useDietStore';
 import type { MealType } from '../types';
+import { useTrainingDays } from '../hooks/useTrainingDays';
+import { getDateStamp, parseDateStamp } from '../utils/date';
 
 // Anchor slots — always rendered, with empty-state "ADD FOOD" button.
 // MyFitnessPal-style. Lowercase to match stored mealType values.
@@ -39,17 +40,22 @@ function humanizeMealType(mt: MealType): string {
 
 export function Diet() {
   const navigate = useNavigate();
-  const [selectedDate, setSelectedDate] = useState(new Date());
-  const dateStr = format(selectedDate, 'yyyy-MM-dd');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedDate = searchParams.get('date');
+  const selectedDate = requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && isValid(parseDateStamp(requestedDate)) ? parseDateStamp(requestedDate) : new Date();
+  const dateStr = getDateStamp(selectedDate);
 
-  const getLogEntriesForDate = useDietStore((s) => s.getLogEntriesForDate);
+  const foodLog = useDietStore((s) => s.foodLog);
   const getDailyMacros = useDietStore((s) => s.getDailyMacros);
   const dietSettings = useDietStore((s) => s.dietSettings);
   const deleteLogEntry = useDietStore((s) => s.deleteLogEntry);
 
-  const entries = getLogEntriesForDate(dateStr);
+  const entries = foodLog.filter((entry) => entry.date === dateStr);
   const dailyMacros = getDailyMacros(dateStr);
-  const targets = dietSettings.goals;
+  const isTrainingDay = useTrainingDays().has(dateStr);
+  const goals = dietSettings.goals;
+  const targets = { ...goals, dailyCalories: goals.dailyCalories + (isTrainingDay ? goals.trainingDayCalorieAdjustment : 0),
+    dailyProtein: goals.dailyProtein + (isTrainingDay ? goals.trainingDayProteinAdjustment : 0) };
 
   // Anchor slots first (always shown, with ADD FOOD), then any custom
   // mealTypes present on this date appended in first-appearance order.
@@ -75,7 +81,7 @@ export function Diet() {
     protein: targets.dailyProtein - Math.round(dailyMacros.protein),
   };
 
-  const goToDate = (date: Date) => setSelectedDate(date);
+  const goToDate = (date: Date) => setSearchParams({ date: getDateStamp(date) }, { replace: true });
   const isToday = format(selectedDate, 'yyyy-MM-dd') === format(new Date(), 'yyyy-MM-dd');
 
   return (
@@ -83,7 +89,9 @@ export function Diet() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Diary</h1>
+        <Link to="/diet/weekly" className="text-sm font-medium text-primary-600 dark:text-primary-400">Weekly review</Link>
         <Link
+          aria-label="Nutrition settings"
           to="/diet/settings"
           className="p-2 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
         >
@@ -94,6 +102,7 @@ export function Diet() {
       {/* Date Navigation */}
       <div className="flex items-center justify-between bg-white dark:bg-gray-800 rounded-xl p-3 shadow-sm">
         <button
+          aria-label="Previous diary day"
           onClick={() => goToDate(subDays(selectedDate, 1))}
           className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full"
         >
@@ -111,6 +120,7 @@ export function Diet() {
           </p>
         </button>
         <button
+          aria-label="Next diary day"
           onClick={() => goToDate(addDays(selectedDate, 1))}
           className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-full"
         >
@@ -119,6 +129,7 @@ export function Diet() {
       </div>
 
       {/* Daily Summary - Simple like MyFitnessPal */}
+      {isTrainingDay && <p className="text-xs text-primary-600 dark:text-primary-400">Training day · includes the calorie and protein adjustments from your nutrition settings.</p>}
       <div className="bg-white dark:bg-gray-800 rounded-xl p-4 shadow-sm">
         <div className="grid grid-cols-4 text-center divide-x divide-gray-200 dark:divide-gray-700">
           <div>
@@ -214,6 +225,7 @@ export function Diet() {
                         {Math.round(entry.macros.calories)}
                       </span>
                       <button
+                        aria-label={`Remove ${entry.food?.name ?? entry.meal?.name ?? entry.recipe?.name ?? 'food entry'}`}
                         onClick={() => deleteLogEntry(entry.id)}
                         className="p-1.5 text-gray-400 hover:text-red-500 transition-colors"
                       >

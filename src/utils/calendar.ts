@@ -1,12 +1,8 @@
 /**
  * calendar utils — recurrence engine + view-grid helpers.
  *
- * `generateRecurrences` is the recurrence expansion. Active Batch 4
- * territory (docs/AUDIT_STATE.md): exception handling
- * (`seriesMasterId` + `originalDate` overrides), weekly `daysOfWeek`
- * semantics, and monthly recurrence (especially "nth weekday of month"
- * via `weekOfMonth`) have known gaps. Vitest table-driven tests should
- * land before behavior changes.
+ * Expansion honors weekday selections, monthly anchors, bounded series,
+ * and edited/deleted occurrences. The same projection feeds views and Home.
  *
  * Cloud Functions don't currently call this; Batch 5 will either share
  * it or extract a server-safe variant.
@@ -20,19 +16,15 @@ import {
   addDays,
   addWeeks,
   addMonths,
-  addYears,
+  addMinutes,
   format,
-  isSameDay,
-  isWithinInterval,
   parseISO,
   setHours,
   setMinutes,
-  getDay,
-  isBefore,
-  isAfter,
   differenceInMinutes,
+  differenceInCalendarDays, startOfDay, endOfDay, isValid,
 } from 'date-fns';
-import type { CalendarEvent, RecurrenceRule } from '../types/calendar';
+import type { CalendarEvent } from '../types/calendar';
 
 /**
  * Get all dates to display in a month grid (includes days from prev/next months)
@@ -68,160 +60,89 @@ export function getWeekdayHeaders(weekStartsOn: number = 1): string[] {
 /**
  * Generate occurrences of a recurring event within a date range
  */
-export function generateRecurrences(
-  event: CalendarEvent,
-  rangeStart: Date,
-  rangeEnd: Date,
-  maxOccurrences: number = 500,
-): CalendarEvent[] {
+export function generateRecurrences(event: CalendarEvent, rangeStart: Date, rangeEnd: Date, maxOccurrences = 500): CalendarEvent[] {
   const rule = event.recurrenceRule;
   if (!rule) return [event];
-
-  const eventStart = parseISO(event.startDate);
-  const eventEnd = parseISO(event.endDate);
-  const duration = differenceInMinutes(eventEnd, eventStart);
+  const anchor = parseISO(event.startDate);
+  const duration = parseISO(event.endDate).getTime() - anchor.getTime();
+  if (!isValid(anchor) || !isValid(rangeStart) || !isValid(rangeEnd) || !Number.isInteger(rule.interval) || rule.interval < 1 || duration < 0 || !Number.isFinite(duration)) return [];
+  const until = rule.endType === 'on_date' && rule.endDate ? endOfDay(parseISO(rule.endDate)) : null;
+  const limit = rule.endType === 'after_count' ? Math.max(0, rule.endCount ?? 0) : Infinity;
   const occurrences: CalendarEvent[] = [];
   let count = 0;
-  let current = eventStart;
-
-  const ruleEndDate = rule.endDate ? parseISO(rule.endDate) : null;
-
-  while (count < maxOccurrences) {
-    if (isAfter(current, rangeEnd)) break;
-    if (ruleEndDate && isAfter(current, ruleEndDate)) break;
-    if (rule.endType === 'after_count' && rule.endCount && count >= rule.endCount) break;
-
-    const occEnd = addMinutesToDate(current, duration);
-
-    if (!isBefore(occEnd, rangeStart)) {
-      occurrences.push({
-        ...event,
-        id: count === 0 ? event.id : `${event.id}_${format(current, 'yyyyMMdd')}`,
-        startDate: current.toISOString(),
-        endDate: occEnd.toISOString(),
-        seriesMasterId: event.id,
-        originalDate: current.toISOString(),
-      });
+  // For unbounded series, skip directly near the visible range. Count-limited
+  // series still count from DTSTART, so selecting another month never resets it.
+  const elapsed = Math.max(0, differenceInCalendarDays(new Date(rangeStart.getTime() - duration), anchor));
+  let period = rule.endType === 'after_count' ? 0 : Math.max(0, Math.floor(elapsed / (rule.frequency === 'daily' ? rule.interval : rule.frequency === 'weekly' ? 7 * rule.interval : rule.frequency === 'monthly' ? 31 * rule.interval : 366 * rule.interval)) - 1);
+  const clock = (date: Date) => { date.setHours(anchor.getHours(), anchor.getMinutes(), anchor.getSeconds(), anchor.getMilliseconds()); return date; };
+  while (occurrences.length < maxOccurrences && count < limit) {
+    let candidates: Date[];
+    let periodStart: Date;
+    if (rule.frequency === 'daily') {
+      periodStart = addDays(anchor, period * rule.interval); candidates = [periodStart];
+    } else if (rule.frequency === 'weekly') {
+      periodStart = addWeeks(startOfWeek(anchor, { weekStartsOn: 1 }), period * rule.interval);
+      const weekdays = [...new Set(rule.daysOfWeek?.length ? rule.daysOfWeek : [anchor.getDay()])].filter((day) => Number.isInteger(day) && day >= 0 && day < 7).sort((a, b) => (a + 6) % 7 - (b + 6) % 7);
+      if (!weekdays.length) return [];
+      candidates = weekdays.map((day) => clock(addDays(periodStart, (day + 6) % 7)));
+    } else if (rule.frequency === 'monthly') {
+      periodStart = addMonths(startOfMonth(anchor), period * rule.interval);
+      const month = periodStart.getMonth();
+      let date: Date;
+      if (rule.weekOfMonth) {
+        const weekday = rule.daysOfWeek?.[0] ?? anchor.getDay();
+        date = addDays(periodStart, (weekday - periodStart.getDay() + 7) % 7 + (rule.weekOfMonth - 1) * 7);
+      } else {
+        date = addDays(periodStart, (rule.dayOfMonth ?? anchor.getDate()) - 1);
+      }
+      candidates = date.getMonth() === month ? [clock(date)] : [];
+    } else if (rule.frequency === 'yearly') {
+      periodStart = new Date(anchor.getFullYear() + period * rule.interval, 0, 1);
+      const date = new Date(periodStart.getFullYear(), anchor.getMonth(), anchor.getDate());
+      candidates = date.getMonth() === anchor.getMonth() ? [clock(date)] : [];
+    } else return [];
+    if (!isValid(periodStart) || periodStart > rangeEnd || (until && periodStart > until)) break;
+    for (const current of candidates) {
+      if (current < anchor || current > rangeEnd || (until && current > until)) continue;
+      if (count >= limit || occurrences.length >= maxOccurrences) break;
+      count++;
+      const end = new Date(current.getTime() + duration);
+      if (end < rangeStart) continue;
+      occurrences.push({ ...event, id: current.getTime() === anchor.getTime() ? event.id : event.id + '_' + format(current, 'yyyyMMdd'),
+        startDate: current.toISOString(), endDate: end.toISOString(), seriesMasterId: event.id, originalDate: current.toISOString() });
     }
-
-    current = getNextOccurrence(current, rule);
-    count++;
+    period++;
   }
-
   return occurrences;
 }
 
-function addMinutesToDate(date: Date, minutes: number): Date {
-  return new Date(date.getTime() + minutes * 60000);
-}
-
-function getNextOccurrence(current: Date, rule: RecurrenceRule): Date {
-  switch (rule.frequency) {
-    case 'daily':
-      return addDays(current, rule.interval);
-    case 'weekly': {
-      if (rule.daysOfWeek && rule.daysOfWeek.length > 0) {
-        const currentDay = getDay(current);
-        const sorted = [...rule.daysOfWeek].sort((a, b) => a - b);
-        const nextIdx = sorted.findIndex((d) => d > currentDay);
-        if (nextIdx >= 0) {
-          return addDays(current, sorted[nextIdx] - currentDay);
-        }
-        // Wrap to next week
-        const daysToNext = 7 - currentDay + sorted[0] + (rule.interval - 1) * 7;
-        return addDays(current, daysToNext);
-      }
-      return addWeeks(current, rule.interval);
-    }
-    case 'monthly':
-      return addMonths(current, rule.interval);
-    case 'yearly':
-      return addYears(current, rule.interval);
-    default:
-      return addDays(current, 1);
-  }
-}
-
-/**
- * Get events for a specific date (including recurring)
- */
-export function getEventsForDate(
-  events: CalendarEvent[],
-  date: Date,
-  visibleCalendarIds: Set<string>,
-): CalendarEvent[] {
-  const dayStart = new Date(date);
-  dayStart.setHours(0, 0, 0, 0);
-  const dayEnd = new Date(date);
-  dayEnd.setHours(23, 59, 59, 999);
-
-  const result: CalendarEvent[] = [];
-
-  for (const event of events) {
-    if (event.isDeleted) continue;
-    if (!visibleCalendarIds.has(event.calendarId)) continue;
-
+export function getEventsInRange(events: CalendarEvent[], rangeStart: Date, rangeEnd: Date, visibleCalendarIds: Set<string>): CalendarEvent[] {
+  const exceptionKeys = new Set(events.filter((event) => event.isRecurrenceException && event.seriesMasterId && event.originalDate)
+    .map((event) => event.seriesMasterId + '|' + event.originalDate));
+  const deletedMasters = new Set(events.filter((event) => event.isDeleted && !event.isRecurrenceException).map((event) => event.id));
+  return events.flatMap((event) => {
+    if (event.isDeleted || !visibleCalendarIds.has(event.calendarId) || (event.seriesMasterId && deletedMasters.has(event.seriesMasterId))) return [];
     if (event.recurrenceRule && !event.isRecurrenceException) {
-      const occurrences = generateRecurrences(event, dayStart, dayEnd);
-      result.push(...occurrences);
-    } else {
-      const start = parseISO(event.startDate);
-      const end = parseISO(event.endDate);
-
-      if (event.isAllDay) {
-        const eventStartDay = new Date(start);
-        eventStartDay.setHours(0, 0, 0, 0);
-        const eventEndDay = new Date(end);
-        eventEndDay.setHours(23, 59, 59, 999);
-        if (isWithinInterval(date, { start: eventStartDay, end: eventEndDay }) ||
-            isSameDay(date, start) || isSameDay(date, end)) {
-          result.push(event);
-        }
-      } else {
-        if (isSameDay(date, start) || isSameDay(date, end) ||
-            isWithinInterval(date, { start, end })) {
-          result.push(event);
-        }
-      }
+      return generateRecurrences(event, rangeStart, rangeEnd).filter((occurrence) => !exceptionKeys.has(event.id + '|' + occurrence.originalDate));
     }
-  }
-
-  return result.sort((a, b) => {
-    if (a.isAllDay && !b.isAllDay) return -1;
-    if (!a.isAllDay && b.isAllDay) return 1;
-    return parseISO(a.startDate).getTime() - parseISO(b.startDate).getTime();
-  });
+    const start = parseISO(event.startDate), end = parseISO(event.endDate);
+    return start <= rangeEnd && end > rangeStart ? [event] : [];
+  }).sort((a, b) => parseISO(a.startDate).getTime() - parseISO(b.startDate).getTime());
 }
 
-/**
- * Get events within a date range (for month/week views)
- */
-export function getEventsInRange(
-  events: CalendarEvent[],
-  rangeStart: Date,
-  rangeEnd: Date,
-  visibleCalendarIds: Set<string>,
-): CalendarEvent[] {
-  const result: CalendarEvent[] = [];
+export function getEventsForDate(events: CalendarEvent[], date: Date, visibleCalendarIds: Set<string>): CalendarEvent[] {
+  return getEventsInRange(events, startOfDay(date), endOfDay(date), visibleCalendarIds)
+    .sort((a, b) => Number(b.isAllDay) - Number(a.isAllDay) || parseISO(a.startDate).getTime() - parseISO(b.startDate).getTime());
+}
 
-  for (const event of events) {
-    if (event.isDeleted) continue;
-    if (!visibleCalendarIds.has(event.calendarId)) continue;
-
-    if (event.recurrenceRule && !event.isRecurrenceException) {
-      result.push(...generateRecurrences(event, rangeStart, rangeEnd));
-    } else {
-      const start = parseISO(event.startDate);
-      const end = parseISO(event.endDate);
-      if (!isAfter(start, rangeEnd) && !isBefore(end, rangeStart)) {
-        result.push(event);
-      }
-    }
-  }
-
-  return result.sort((a, b) =>
-    parseISO(a.startDate).getTime() - parseISO(b.startDate).getTime()
-  );
+export function resolveCalendarEvent(events: CalendarEvent[], id: string): CalendarEvent | undefined {
+  const direct = events.find((event) => event.id === id && !event.isDeleted);
+  if (direct) return direct;
+  const match = id.match(/_(\d{4})(\d{2})(\d{2})$/);
+  if (!match) return undefined;
+  const date = parseISO(match[1] + '-' + match[2] + '-' + match[3]);
+  if (!isValid(date)) return undefined;
+  return getEventsForDate(events, date, new Set(events.map((event) => event.calendarId))).find((event) => event.id === id);
 }
 
 /**
@@ -249,7 +170,7 @@ export function createDefaultEventTimes(date: Date, hour?: number, durationMinut
   const start = hour !== undefined
     ? setMinutes(setHours(new Date(date), hour), 0)
     : setMinutes(setHours(new Date(date), new Date().getHours() + 1), 0);
-  const end = addMinutesToDate(start, durationMinutes);
+  const end = addMinutes(start, durationMinutes);
   return { start, end };
 }
 

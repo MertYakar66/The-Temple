@@ -5,7 +5,15 @@ Functions for Siri. No backend server.
 
 - **Firebase project:** `the-temple-f195e`
 - **Hosting target:** `myapp` → site `thetemple` → https://thetemple.web.app
-- **Functions region:** `us-central1` (Node 20)
+- **Functions region:** `us-central1` (Node 22)
+
+**October 5, 2026 status:** the owner subsequently authorized website deployment.
+Hosting version `a6fe7c40e0a0f66f` went live at 15:08 Europe/Istanbul, including
+`/iphone-setup.html`. Billing and the Cloud Functions API remain disabled;
+backend deployment and device acceptance remain pending. The website release
+does not authorize a billing upgrade. Cloud Functions deployment requires the
+owner to enable the Blaze plan first. Evidence and the remaining device checks
+are in [INTEGRATION_VERIFICATION.md](../INTEGRATION_VERIFICATION.md).
 
 CI (`.github/workflows/ci.yml`) runs the lint/build/test gate on pull requests, but it does
 not deploy — run these release steps manually from a trusted machine signed in via

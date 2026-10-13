@@ -27,6 +27,9 @@ const History = lazy(() => import('./pages/History').then((m) => ({ default: m.H
 const Settings = lazy(() => import('./pages/Settings').then((m) => ({ default: m.Settings })));
 const WorkoutTemplates = lazy(() => import('./pages/WorkoutTemplates').then((m) => ({ default: m.WorkoutTemplates })));
 const Blocks = lazy(() => import('./pages/Blocks').then((m) => ({ default: m.Blocks })));
+const Programs = lazy(() => import('./pages/Programs').then((m) => ({ default: m.Programs })));
+const ProgramEditor = lazy(() => import('./pages/ProgramEditor').then((m) => ({ default: m.ProgramEditor })));
+const ScheduledWorkout = lazy(() => import('./pages/ScheduledWorkout').then((m) => ({ default: m.ScheduledWorkout })));
 // Diet Module
 const Diet = lazy(() => import('./pages/Diet').then((m) => ({ default: m.Diet })));
 const DietLog = lazy(() => import('./pages/DietLog').then((m) => ({ default: m.DietLog })));
@@ -47,6 +50,8 @@ const CalendarSearch = lazy(() => import('./pages/CalendarSearch').then((m) => (
 const CalendarSettingsPage = lazy(() => import('./pages/CalendarSettings').then((m) => ({ default: m.CalendarSettings })));
 const CalendarInvitations = lazy(() => import('./pages/CalendarInvitations').then((m) => ({ default: m.CalendarInvitations })));
 const SiriSetup = lazy(() => import('./pages/SiriSetup').then((m) => ({ default: m.SiriSetup })));
+const CalendarConnect = lazy(() => import('./pages/CalendarConnect').then((m) => ({ default: m.CalendarConnect })));
+import { IphoneCalendarProvider } from './contexts/IphoneCalendarContext';
 
 function LoadingScreen() {
   return (
@@ -104,15 +109,20 @@ function AppRoutes() {
         <Route path="/progress" element={<Progress />} />
         <Route path="/history" element={<History />} />
         <Route path="/blocks" element={<Blocks />} />
+        <Route path="/programs" element={<Programs />} />
       </Route>
 
       {/* Routes without bottom nav */}
       <Route path="/routines" element={<Routines />} />
+      <Route path="/programs/new" element={<ProgramEditor />} />
+      <Route path="/programs/:id/edit" element={<ProgramEditor />} />
+      <Route path="/training/:id" element={<ScheduledWorkout />} />
       <Route path="/routines/new" element={<RoutineEditor />} />
       <Route path="/routines/:id" element={<RoutineDetail />} />
       <Route path="/routines/:id/edit" element={<RoutineEditor />} />
       <Route path="/settings" element={<Settings />} />
       <Route path="/settings/siri" element={<SiriSetup />} />
+      <Route path="/settings/calendar" element={<CalendarConnect />} />
       <Route path="/templates" element={<WorkoutTemplates />} />
 
       {/* Calendar routes without bottom nav */}
@@ -155,9 +165,12 @@ function AppRoutes() {
 function App() {
   return (
     <BrowserRouter>
+      {import.meta.env.DEV && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true' && <div className="bg-amber-100 text-amber-950 text-center text-sm px-4 py-2">Local integration test · Synthetic data · Your iPhone is not connected</div>}
       <AuthProvider>
-        <AppRoutes />
-        <PRCelebration />
+        <IphoneCalendarProvider>
+          <AppRoutes />
+          <PRCelebration />
+        </IphoneCalendarProvider>
       </AuthProvider>
     </BrowserRouter>
   );

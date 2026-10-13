@@ -515,6 +515,20 @@ describe('AuthContext — data-loss hardening (auth-sync-integrity)', () => {
   });
 
   // Bug 3 — a failed cloud-data delete must not leave sync stopped (RED before fix).
+  it('aborts account deletion and restarts sync when Siri revocation fails', async () => {
+    const user = { uid: 'user-X', email: 'x@example.com' };
+    h.fakeAuth.currentUser = user; renderProvider(); await fire(user);
+    h.revokeSiriToken.mockRejectedValueOnce(new Error('revocation failed'));
+    let error: unknown;
+    await act(async () => { try { await cap.current?.deleteAccount('pw'); } catch (caught) { error = caught; } });
+    expect(error).toBeInstanceOf(Error);
+    expect(vi.mocked(deleteUser)).not.toHaveBeenCalled();
+    expect(h.deleteUserCloudData).not.toHaveBeenCalled();
+    h.debouncedSaveCalendarData.mockClear();
+    act(() => useCalendarStore.getState().addEvent(makeCalendarEvent('after failed revocation')));
+    expect(h.debouncedSaveCalendarData).toHaveBeenCalledOnce();
+  });
+
   it('Bug 3: a failed cloud-data delete restarts sync (never left permanently stopped)', async () => {
     const X = { uid: 'user-X', email: 'x@example.com' };
     h.fakeAuth.currentUser = X;
@@ -543,6 +557,18 @@ describe('AuthContext — data-loss hardening (auth-sync-integrity)', () => {
       useCalendarStore.getState().addEvent(makeCalendarEvent('still syncing'));
     });
     expect(h.debouncedSaveCalendarData).toHaveBeenCalledTimes(1);
+  });
+
+  // Invariant #5 guard — the startSync equality filter must reference every
+  it('syncs custom programs and plans independently when either slice changes', async () => {
+    const X = { uid: 'user-X' }; h.fakeAuth.currentUser = X;
+    renderProvider(); await fire(X);
+    h.debouncedSaveWorkoutData.mockClear();
+    act(() => useStore.setState({ customPrograms: [...useStore.getState().customPrograms] }));
+    expect(h.debouncedSaveWorkoutData).toHaveBeenCalledTimes(1);
+    h.debouncedSaveWorkoutData.mockClear();
+    act(() => useStore.setState({ trainingPlans: [...useStore.getState().trainingPlans] }));
+    expect(h.debouncedSaveWorkoutData).toHaveBeenCalledTimes(1);
   });
 
   // Invariant #5 guard — the startSync equality filter must reference every

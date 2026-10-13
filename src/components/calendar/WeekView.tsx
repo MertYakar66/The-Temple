@@ -1,6 +1,7 @@
 import { useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import { format, parseISO, isSameDay, isToday, differenceInMinutes, setHours as setDateHours, setMinutes as setDateMinutes, setSeconds as setDateSeconds } from 'date-fns';
 import { useCalendarStore } from '../../store/useCalendarStore';
+import { useAppCalendar } from '../../hooks/useAppCalendar';
 import { getWeekDates, getEventsForDate, formatEventTime } from '../../utils/calendar';
 
 const HOUR_HEIGHT = 48;
@@ -19,8 +20,7 @@ function snapToQuarter(minutes: number): number {
 
 export function WeekView({ onSelectEvent, onSelectDate, onQuickCreate }: WeekViewProps) {
   const selectedDate = useCalendarStore((s) => s.selectedDate);
-  const events = useCalendarStore((s) => s.events);
-  const calendars = useCalendarStore((s) => s.calendars);
+  const { events, calendars } = useAppCalendar();
   const settings = useCalendarStore((s) => s.settings);
   const scrollRef = useRef<HTMLDivElement>(null);
 

@@ -1,5 +1,9 @@
 import { Link } from 'react-router-dom';
 import { blockPrograms } from '../data/blockPrograms';
+import { DailyBriefing } from '../components/workout/DailyBriefing';
+import { useToday } from '../hooks/useToday';
+import { useTrainingDays } from '../hooks/useTrainingDays';
+import { parseDateStamp } from '../utils/date';
 import {
   Plus,
   Dumbbell,
@@ -7,7 +11,6 @@ import {
   TrendingUp,
   Trophy,
   ChevronRight,
-  Play,
   Settings,
   Flame,
   Beef,
@@ -25,9 +28,10 @@ import { getCompletedSetCount, getTotalVolume } from '../utils/workoutMetrics';
 import { pluralize } from '../utils/pluralize';
 
 export function Dashboard() {
+  const todayStamp = useToday();
+  const customPrograms = useStore((state) => state.customPrograms);
   const user = useStore((state) => state.user);
   const workoutSessions = useStore((state) => state.workoutSessions);
-  const currentSession = useStore((state) => state.currentSession);
   const routines = useStore((state) => state.routines);
   const personalRecords = useStore((state) => state.personalRecords);
   const getWeeklyWorkoutCount = useStore((state) => state.getWeeklyWorkoutCount);
@@ -38,7 +42,7 @@ export function Dashboard() {
   const unitSystem = user?.unitSystem || 'metric';
   const weightUnit = getWeightUnit(unitSystem);
 
-  const today = new Date();
+  const today = parseDateStamp(todayStamp);
   const weekStart = startOfWeek(today, { weekStartsOn: 1 });
   const weekEnd = endOfWeek(today, { weekStartsOn: 1 });
 
@@ -70,7 +74,10 @@ export function Dashboard() {
   // Daily nutrition progress
   const todayStr = getDateStamp();
   const todayMacros = getDailyMacros(todayStr);
-  const goals = dietSettings.goals;
+  const trainingToday = useTrainingDays().has(todayStamp);
+  const goals = { ...dietSettings.goals,
+    dailyCalories: dietSettings.goals.dailyCalories + (trainingToday ? dietSettings.goals.trainingDayCalorieAdjustment : 0),
+    dailyProtein: dietSettings.goals.dailyProtein + (trainingToday ? dietSettings.goals.trainingDayProteinAdjustment : 0) };
   const calPercent = goals.dailyCalories > 0 ? Math.min(100, Math.round((todayMacros.calories / goals.dailyCalories) * 100)) : 0;
   const proteinPercent = goals.dailyProtein > 0 ? Math.min(100, Math.round((todayMacros.protein / goals.dailyProtein) * 100)) : 0;
   const carbsPercent = goals.dailyCarbs > 0 ? Math.min(100, Math.round((todayMacros.carbs / goals.dailyCarbs) * 100)) : 0;
@@ -82,10 +89,10 @@ export function Dashboard() {
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-            Hey, {user?.name?.split(' ')[0] || 'Athlete'}!
+            Hello, {user?.name?.split(' ')[0] || 'Athlete'}.
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            {format(today, 'EEEE, MMMM d')}
+            {format(today, 'EEEE, MMMM do')}
           </p>
         </div>
         <Link
@@ -97,26 +104,7 @@ export function Dashboard() {
       </div>
 
       {/* Current Session Banner */}
-      {currentSession && (
-        <Link
-          to="/workout"
-          className="block bg-primary-600 text-white rounded-xl p-4 shadow-lg animate-fade-in"
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-primary-100 text-sm">Workout in progress</p>
-              <p className="font-semibold text-lg">{currentSession.name}</p>
-              <p className="text-primary-100 text-sm">
-                {currentSession.exercises.length} exercises
-              </p>
-            </div>
-            <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
-              <Play className="w-6 h-6" />
-            </div>
-          </div>
-        </Link>
-      )}
-
+      <DailyBriefing />
       {/* Quick Actions */}
       <div className="grid grid-cols-2 gap-3">
         <Link
@@ -148,7 +136,7 @@ export function Dashboard() {
           </div>
         </Link>
         <Link
-          to="/blocks"
+          to="/programs"
           className="card hover:shadow-md transition-shadow col-span-2"
         >
           <div className="flex items-center gap-3">
@@ -156,8 +144,8 @@ export function Dashboard() {
               <Layers className="w-6 h-6 text-purple-600 dark:text-purple-400" />
             </div>
             <div className="flex-1">
-              <p className="font-semibold text-gray-900 dark:text-white">Training Blocks</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">{blockPrograms.length === 1 ? '1 program' : `${blockPrograms.length} programs`}</p>
+              <p className="font-semibold text-gray-900 dark:text-white">Programs</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">{blockPrograms.length + customPrograms.length} programs · Build, schedule, progress</p>
             </div>
             <ChevronRight className="w-5 h-5 text-gray-400" />
           </div>

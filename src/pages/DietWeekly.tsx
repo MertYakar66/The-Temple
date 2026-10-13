@@ -14,7 +14,9 @@ import {
 } from 'lucide-react';
 import { format, startOfWeek, addDays, subWeeks, addWeeks, isSameDay } from 'date-fns';
 import { useDietStore } from '../store/useDietStore';
-import { useStore } from '../store/useStore';
+import { useTrainingDays } from '../hooks/useTrainingDays';
+import { useToday } from '../hooks/useToday';
+import { getDateStamp, parseDateStamp } from '../utils/date';
 
 export function DietWeekly() {
   const navigate = useNavigate();
@@ -25,16 +27,30 @@ export function DietWeekly() {
   const getDailyMacros = useDietStore((s) => s.getDailyMacros);
   const getLogEntriesForDate = useDietStore((s) => s.getLogEntriesForDate);
   const dietSettings = useDietStore((s) => s.dietSettings);
-  const getWeeklyStats = useDietStore((s) => s.getWeeklyStats);
-
-  const workoutSessions = useStore((s) => s.workoutSessions);
+  const foodLog = useDietStore((s) => s.foodLog);
+  const getTargets = useDietStore((s) => s.getTargetMacrosForDate);
+  const trainingDates = useTrainingDays();
+  const todayStamp = useToday();
 
   const weekDates = Array.from({ length: 7 }, (_, i) => addDays(currentWeekStart, i));
-  const weekStartStr = format(currentWeekStart, 'yyyy-MM-dd');
-  const stats = getWeeklyStats(weekStartStr);
-
-  const targets = dietSettings.goals;
-  const today = new Date();
+  const loggedDates = weekDates.map(getDateStamp).filter((date) =>
+    date <= todayStamp && foodLog.some((entry) => entry.date === date));
+  const daily = loggedDates.map((date) => ({
+    macros: getDailyMacros(date), targets: getTargets(date, trainingDates.has(date)),
+  }));
+  const average = (values: number[]) => values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : 0;
+  const stats = {
+    avgCalories: average(daily.map((day) => day.macros.calories)),
+    avgProtein: average(daily.map((day) => day.macros.protein)),
+    proteinHitDays: daily.filter((day) => day.macros.protein >= day.targets.protein * 0.9).length,
+    totalDaysLogged: daily.length,
+  };
+  // Compare the average intake with targets for those same logged dates.
+  const targets = {
+    dailyCalories: daily.length ? average(daily.map((day) => day.targets.calories)) : dietSettings.goals.dailyCalories,
+    dailyProtein: daily.length ? average(daily.map((day) => day.targets.protein)) : dietSettings.goals.dailyProtein,
+  };
+  const today = parseDateStamp(todayStamp);
 
   const prevWeek = () => setCurrentWeekStart(subWeeks(currentWeekStart, 1));
   const nextWeek = () => setCurrentWeekStart(addWeeks(currentWeekStart, 1));
@@ -46,14 +62,13 @@ export function DietWeekly() {
     let alignedDays = 0;
     let trainingDays = 0;
 
-    weekDates.forEach((date) => {
-      const dateStr = format(date, 'yyyy-MM-dd');
-      const isTrainingDay = workoutSessions.some((ws) => ws.date === dateStr);
+    loggedDates.forEach((dateStr) => {
+      const isTrainingDay = trainingDates.has(dateStr);
       if (isTrainingDay) {
         trainingDays++;
         const macros = getDailyMacros(dateStr);
         // Consider aligned if calories are within 10% of adjusted target
-        const adjustedTarget = targets.dailyCalories + targets.trainingDayCalorieAdjustment;
+        const adjustedTarget = getTargets(dateStr, true).calories;
         if (macros.calories >= adjustedTarget * 0.9 && macros.calories <= adjustedTarget * 1.1) {
           alignedDays++;
         }
@@ -154,6 +169,7 @@ export function DietWeekly() {
               {alignment.alignedDays}/{alignment.trainingDays}
             </p>
             <p className="text-sm text-gray-500 dark:text-gray-400">Training Aligned</p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">Logged training days</p>
           </div>
         </div>
 
@@ -162,11 +178,11 @@ export function DietWeekly() {
           <h3 className="font-semibold text-gray-900 dark:text-white mb-4">Daily Breakdown</h3>
           <div className="space-y-3">
             {weekDates.map((date) => {
-              const dateStr = format(date, 'yyyy-MM-dd');
+              const dateStr = getDateStamp(date);
               const entries = getLogEntriesForDate(dateStr);
               const macros = getDailyMacros(dateStr);
-              const isTrainingDay = workoutSessions.some((ws) => ws.date === dateStr);
-              const proteinHit = macros.protein >= targets.dailyProtein * 0.9;
+              const isTrainingDay = trainingDates.has(dateStr);
+              const proteinHit = macros.protein >= getTargets(dateStr, isTrainingDay).protein * 0.9;
               const isToday = isSameDay(date, today);
               const isFuture = date > today;
 

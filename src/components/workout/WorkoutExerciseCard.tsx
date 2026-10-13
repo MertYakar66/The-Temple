@@ -1,9 +1,18 @@
-import { Plus, Trash2, ChevronDown, ChevronUp, History, Target, Edit3, Info } from 'lucide-react';
+import { Plus, Trash2, ChevronDown, ChevronUp, Target, Edit3, Info } from 'lucide-react';
 import { useState } from 'react';
 import type { WorkoutExercise, WorkoutSet, UnitSystem } from '../../types';
 import { SetRow } from './SetRow';
+import { PreviousSessionPanel } from './PreviousSessionPanel';
 import { useStore } from '../../store/useStore';
 import { kgToDisplay, displayToKg, getWeightUnit } from '../../utils/weight';
+import { getBlockProgram } from '../../data/blockPrograms';
+import {
+  findPreviousExerciseSession,
+  formatPrescription,
+  getPrescription,
+  matchPreviousInstance,
+  sessionWeekNumber,
+} from '../../utils/previousSession';
 
 interface WorkoutExerciseCardProps {
   workoutExercise: WorkoutExercise;
@@ -35,18 +44,28 @@ export function WorkoutExerciseCard({
   instanceCount = 1,
 }: WorkoutExerciseCardProps) {
   const [expanded, setExpanded] = useState(true);
-  const [showHistory, setShowHistory] = useState(true);
   const [showGoalEditor, setShowGoalEditor] = useState(false);
 
-  const getLastWorkoutForExercise = useStore((state) => state.getLastWorkoutForExercise);
+  const workoutSessions = useStore((state) => state.workoutSessions);
+  const trainingPlans = useStore((state) => state.trainingPlans);
+  const customPrograms = useStore((state) => state.customPrograms);
+  const currentSessionId = useStore((state) => state.currentSession?.id);
   const getExerciseGoal = useStore((state) => state.getExerciseGoal);
   const setExerciseGoal = useStore((state) => state.setExerciseGoal);
 
   const weightUnit = getWeightUnit(unitSystem);
 
-  const completedSets = workoutExercise.sets.filter((s) => s.completed).length;
+  const doneSets = workoutExercise.sets.filter((s) => s.completed).length;
   const isDuplicate = instanceCount > 1;
-  const lastWorkout = getLastWorkoutForExercise(workoutExercise.exerciseId, occurrence);
+  const today = getPrescription(workoutExercise);
+  // The last completed session that included this exercise, and which of its
+  // rows (top set, back-off, ...) lines up with this card.
+  const previous = findPreviousExerciseSession(workoutSessions, workoutExercise.exerciseId, currentSessionId);
+  const match = previous ? matchPreviousInstance(previous, today, occurrence, instanceCount) : null;
+  const previousRow = previous && match ? previous.instances[match.index] : null;
+  const previousWeek = previous
+    ? sessionWeekNumber(previous.session, trainingPlans, (id) => customPrograms.find((program) => program.id === id) || getBlockProgram(id))
+    : null;
   const currentGoal = getExerciseGoal(workoutExercise.exerciseId);
 
   // Goal editor state
@@ -63,7 +82,8 @@ export function WorkoutExerciseCard({
       exerciseId: workoutExercise.exerciseId,
       targetWeight: weightInKg,
       targetReps: parseInt(goalReps) || 0,
-      targetRIR: goalRIR ? parseInt(goalRIR) : null,
+      // Half steps like the set rows (programs prescribe e.g. RIR 2.5).
+      targetRIR: goalRIR && Number.isFinite(parseFloat(goalRIR)) ? Math.min(10, Math.max(0, Math.round(parseFloat(goalRIR) * 2) / 2)) : null,
       targetSets: goalSets ? parseInt(goalSets) : null,
       notes: goalNotes,
     });
@@ -89,7 +109,7 @@ export function WorkoutExerciseCard({
               )}
             </div>
             <p className="text-sm text-gray-500 dark:text-gray-400">
-              {completedSets}/{workoutExercise.sets.length} sets completed
+              {doneSets}/{workoutExercise.sets.length} sets completed
             </p>
           </div>
           {expanded ? (
@@ -109,38 +129,36 @@ export function WorkoutExerciseCard({
 
       {expanded && (
         <>
-          {/* Routine Prescription + Notes */}
-          {(workoutExercise.routineTarget || workoutExercise.notes) && (
+          {/* Today's prescription + coaching note */}
+          {today && (
             <div className="mb-3 px-3 py-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg border border-amber-200 dark:border-amber-800">
-              {workoutExercise.routineTarget && (
-                <div className="flex items-center gap-2">
-                  <Target className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
+              {formatPrescription(today) && (
+                <div className="flex items-start gap-2">
+                  <Target className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
                   <span className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                    Routine: {workoutExercise.routineTarget.sets} sets x {workoutExercise.routineTarget.reps} reps
-                    {workoutExercise.routineTarget.weight ? ` x ${Math.round(kgToDisplay(workoutExercise.routineTarget.weight, unitSystem) * 10) / 10}${weightUnit}` : ''}
+                    Today: {formatPrescription(today)}
+                    {workoutExercise.routineTarget?.weight ? ` × ${Math.round(kgToDisplay(workoutExercise.routineTarget.weight, unitSystem) * 10) / 10}${weightUnit}` : ''}
                   </span>
                 </div>
               )}
-              {workoutExercise.notes && (
-                <div className={`flex items-center gap-2 ${workoutExercise.routineTarget ? 'mt-1' : ''}`}>
-                  <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0" />
-                  <span className="text-sm text-amber-800 dark:text-amber-200">{workoutExercise.notes}</span>
+              {today.note && (
+                <div className={`flex items-start gap-2 ${formatPrescription(today) ? 'mt-1' : ''}`}>
+                  <Info className="w-4 h-4 text-amber-600 dark:text-amber-400 flex-shrink-0 mt-0.5" />
+                  <span className="text-sm text-amber-800 dark:text-amber-200">{today.note}</span>
                 </div>
               )}
             </div>
           )}
 
-          {/* Previous Session Notes — only if different from routine notes */}
-          {lastWorkout?.notes && lastWorkout.notes !== workoutExercise.notes && (
-            <div className="mb-3 px-3 py-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
-              <div className="flex items-start gap-2">
-                <History className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
-                <div>
-                  <span className="text-xs font-medium text-blue-600 dark:text-blue-400 block mb-0.5">Note from last session</span>
-                  <span className="text-sm text-blue-800 dark:text-blue-200">{lastWorkout.notes}</span>
-                </div>
-              </div>
-            </div>
+          {/* Last time: target/notes then (when different from today) and every completed set */}
+          {previous && match && (
+            <PreviousSessionPanel
+              previous={previous}
+              match={match}
+              today={today}
+              weekNumber={previousWeek}
+              unitSystem={unitSystem}
+            />
           )}
 
           {/* Goal Display */}
@@ -220,8 +238,10 @@ export function WorkoutExerciseCard({
                     value={goalRIR}
                     onChange={(e) => setGoalRIR(e.target.value)}
                     placeholder="0-5"
+                    inputMode="decimal"
                     min="0"
-                    max="5"
+                    max="10"
+                    step="0.5"
                     className="w-full px-2 py-1.5 text-sm border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
                   />
                 </div>
@@ -263,50 +283,6 @@ export function WorkoutExerciseCard({
             </div>
           )}
 
-          {/* Last Workout Dropdown */}
-          {lastWorkout && (
-            <div className="mb-3">
-              <button
-                onClick={() => setShowHistory(!showHistory)}
-                className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400"
-              >
-                <History className="w-4 h-4" />
-                <span>Last workout</span>
-                {showHistory ? (
-                  <ChevronUp className="w-4 h-4" />
-                ) : (
-                  <ChevronDown className="w-4 h-4" />
-                )}
-              </button>
-
-              {showHistory && (
-                <div className="mt-2 p-2 bg-gray-50 dark:bg-gray-700/50 rounded-lg text-sm">
-                  <div className="grid grid-cols-4 gap-1 text-xs text-gray-500 dark:text-gray-400 mb-1 px-1">
-                    <span>Set</span>
-                    <span>Weight</span>
-                    <span>Reps</span>
-                    <span>RIR</span>
-                  </div>
-                  {lastWorkout.sets.map((set, idx) => (
-                    <div key={idx} className="px-1 py-0.5">
-                      <div className="grid grid-cols-4 gap-1 text-gray-700 dark:text-gray-300">
-                        <span>{idx + 1}</span>
-                        <span>{Math.round(kgToDisplay(set.weight, unitSystem) * 10) / 10}{weightUnit}</span>
-                        <span>{set.reps}</span>
-                        <span>{set.rir ?? '-'}</span>
-                      </div>
-                      {set.notes && (
-                        <div className="text-xs text-gray-500 dark:text-gray-400 italic mt-0.5 pl-1">
-                          "{set.notes}"
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
           {/* Set Goal Button (if no goal exists) */}
           {!currentGoal && !showGoalEditor && (
             <button
@@ -323,7 +299,7 @@ export function WorkoutExerciseCard({
               <span className="w-6 text-center">Set</span>
               <span className="w-14 text-center">Weight</span>
               <span className="w-3" />
-              <span className="w-12 text-center">Reps</span>
+              <span className="w-12 text-center">{workoutExercise.trackingType === 'duration' ? 'Seconds' : 'Reps'}</span>
               <span className="w-3" />
               <span className="w-10 text-center">RIR</span>
             </div>
@@ -338,7 +314,8 @@ export function WorkoutExerciseCard({
                   onRemove={() => onRemoveSet(set.id)}
                   onToggleComplete={() => onToggleSetComplete(set.id)}
                   unitSystem={unitSystem}
-                  previousSet={lastWorkout?.sets[index]}
+                  trackingType={workoutExercise.trackingType}
+                  previousSet={previousRow?.sets[index]?.completed ? previousRow.sets[index] : undefined}
                 />
               ))}
             </div>

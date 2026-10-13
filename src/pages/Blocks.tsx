@@ -4,16 +4,25 @@ import {
   ChevronLeft, ChevronDown, ChevronUp, Info, Repeat, Dumbbell, Clock,
   AlertTriangle, Play, Pencil, Trash2, Plus, RotateCcw, GripVertical, Check,
 } from 'lucide-react';
-import { blockPrograms } from '../data/blockPrograms';
+import { blockPrograms as builtInPrograms } from '../data/blockPrograms';
+import { completedScheduledSession } from '../utils/training';
+import { useToday } from '../hooks/useToday';
+import { isSameWeek } from 'date-fns';
+import { parseDateStamp } from '../utils/date';
 import type { CustomBlockExercise, CustomBlockDay } from '../types';
 import { useStore } from '../store/useStore';
 import { BlockExerciseEditModal } from '../components/blocks/BlockExerciseEditModal';
 import { BlockDayAddModal } from '../components/blocks/BlockDayAddModal';
 
 export function Blocks() {
+  const customPrograms = useStore((s) => s.customPrograms);
+  const blockPrograms = [...customPrograms, ...builtInPrograms];
+  const trainingPlans = useStore((s) => s.trainingPlans);
+  const sessions = useStore((s) => s.workoutSessions);
+  const today = useToday();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const startWorkoutFromBlock = useStore((s) => s.startWorkoutFromBlock);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const startProgramWorkout = useStore((s) => s.startProgramWorkout);
   const currentSession = useStore((s) => s.currentSession);
   const getBlockWeekDays = useStore((s) => s.getBlockWeekDays);
   const addDayToWeek = useStore((s) => s.addDayToWeek);
@@ -24,21 +33,21 @@ export function Blocks() {
   const reorderExercisesInDay = useStore((s) => s.reorderExercisesInDay);
   const resetWeekToDefault = useStore((s) => s.resetWeekToDefault);
   const blockCustomizations = useStore((s) => s.blockCustomizations);
-  const completedBlockDays = useStore((s) => s.completedBlockDays);
-  const toggleBlockDayDone = useStore((s) => s.toggleBlockDayDone);
 
   const initProgram = (() => {
     const id = searchParams.get('program');
     const idx = id ? blockPrograms.findIndex((p) => p.id === id) : 0;
     return idx >= 0 ? idx : 0;
   })();
-  const initBlock = Number(searchParams.get('block') || 0);
-  const initWeek = Number(searchParams.get('week') || 0);
+  const requestedBlock = Number(searchParams.get('block') || 0);
+  const initBlock = Number.isInteger(requestedBlock) && blockPrograms[initProgram].blocks[requestedBlock] ? requestedBlock : 0;
+  const requestedWeek = Number(searchParams.get('week') || 0);
+  const initWeek = Number.isInteger(requestedWeek) && blockPrograms[initProgram].blocks[initBlock].weeks[requestedWeek] ? requestedWeek : 0;
   const initDay = searchParams.get('day') || null;
 
-  const [selectedProgramIdx, setSelectedProgramIdx] = useState(initProgram);
-  const [selectedBlockIdx, setSelectedBlockIdx] = useState(initBlock);
-  const [selectedWeekIdx, setSelectedWeekIdx] = useState(initWeek);
+  const selectedProgramIdx = initProgram;
+  const selectedBlockIdx = initBlock;
+  const selectedWeekIdx = initWeek;
   // Auto-expand day from query params
   const initExpandedDay = (() => {
     if (!initDay) return null;
@@ -59,19 +68,24 @@ export function Blocks() {
   const [editingExercise, setEditingExercise] = useState<{ dayIdx: number; exIdx: number; exercise: CustomBlockExercise } | null>(null);
   const [showAddDay, setShowAddDay] = useState<number | null>(null); // afterDayIdx
 
-  const handleStartFromBlock = (dayName: string, exercises: CustomBlockExercise[]) => {
+  const selectProgramLocation = (programId: string, blockIndex: number, weekIndex: number) => {
+    setSearchParams({ program: programId, block: String(blockIndex), week: String(weekIndex) }, { replace: true });
+    setExpandedDay(null);
+    setExpandedExercise(null);
+  };
+
+  const handleStartFromBlock = (dayIndex: number) => {
     if (currentSession) {
-      if (!window.confirm('You have an active workout. Start a new one? Current progress will be lost.')) {
-        return;
-      }
+      navigate('/workout'); return;
     }
-    startWorkoutFromBlock(dayName, exercises);
+    startProgramWorkout(program.id, selectedBlockIdx, selectedWeekIdx, dayIndex);
     navigate('/workout');
   };
 
   const program = blockPrograms[selectedProgramIdx];
   const block = program.blocks[selectedBlockIdx];
   const week = block.weeks[selectedWeekIdx];
+  const activePlan = trainingPlans.find((plan) => !plan.archivedAt && plan.programId === program.id);
 
   // Get customized days (overrides or defaults)
   const days: CustomBlockDay[] = getBlockWeekDays(program.id, selectedBlockIdx, selectedWeekIdx);
@@ -266,16 +280,17 @@ export function Blocks() {
       {/* Sub-header */}
       <div className="flex items-center justify-between px-4 pt-4 pb-2">
         <button
-          onClick={() => navigate(-1)}
+          onClick={() => navigate('/programs')}
           className="flex items-center text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
         >
           <ChevronLeft className="w-5 h-5 mr-1" />
-          Back
+          Programs
         </button>
-        <h1 className="font-semibold text-gray-900 dark:text-white">Blocks</h1>
+        <h1 className="font-semibold text-gray-900 dark:text-white">Program details</h1>
         <div className="flex items-center gap-1">
           <button
             onClick={() => setEditMode(!editMode)}
+            aria-label={editMode ? 'Finish customizing week' : 'Customize this week'}
             className={`p-2 rounded-lg transition-colors ${
               editMode
                 ? 'bg-primary-100 dark:bg-primary-900/30 text-primary-600 dark:text-primary-400'
@@ -286,6 +301,7 @@ export function Blocks() {
           </button>
           <button
             onClick={() => setShowNotes(!showNotes)}
+            aria-label="Program notes"
             className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg"
           >
             <Info className="w-5 h-5 text-gray-500 dark:text-gray-400" />
@@ -320,7 +336,7 @@ export function Blocks() {
                   <Clock className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
                   <div className="text-sm text-blue-800 dark:text-blue-200">
                     <p className="font-semibold mb-1">Warm-Up Protocol</p>
-                    <p>{program.warmupProtocol}</p>
+                    <p className="whitespace-pre-line">{program.warmupProtocol}</p>
                   </div>
                 </div>
               </div>
@@ -332,21 +348,11 @@ export function Blocks() {
       <div className="px-4 py-4 space-y-4">
         {/* Program Selector */}
         {blockPrograms.length > 1 && (
-          <div className="flex gap-2">
-            {blockPrograms.map((p, idx) => (
-              <button
-                key={p.id}
-                onClick={() => { setSelectedProgramIdx(idx); setSelectedBlockIdx(0); setSelectedWeekIdx(0); setExpandedDay(null); }}
-                className={`flex-1 py-2 px-3 rounded-lg font-medium text-xs transition-colors ${
-                  selectedProgramIdx === idx
-                    ? 'bg-primary-600 text-white shadow-md'
-                    : 'bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 border border-gray-200 dark:border-gray-700'
-                }`}
-              >
-                {p.name.replace('Jeff Nippard ', '')}
-              </button>
-            ))}
-          </div>
+          <label className="block text-sm text-gray-600 dark:text-gray-300">Program
+            <select className="input w-full mt-1" value={selectedProgramIdx} onChange={(event) => selectProgramLocation(blockPrograms[Number(event.target.value)].id, 0, 0)}>
+              {blockPrograms.map((p, idx) => <option key={p.id} value={idx}>{p.name}</option>)}
+            </select>
+          </label>
         )}
 
         {/* Program Title */}
@@ -355,14 +361,17 @@ export function Blocks() {
           <p className="text-primary-100 text-sm mt-1">
             {program.frequency} &middot; {program.blocks.reduce((s, b) => s + b.weeks.length, 0)} Weeks &middot; {program.blocks.length === 1 ? '1 Block' : `${program.blocks.length} Blocks`}
           </p>
+          <button className="mt-3 rounded-lg bg-white/20 px-3 py-2 text-sm font-medium" onClick={() => navigate(`/programs?schedule=${program.id}`)}>Schedule this program</button>
+          {program.id.startsWith('custom-') && <button className="mt-3 ml-2 rounded-lg bg-white/20 px-3 py-2 text-sm font-medium" onClick={() => navigate(`/programs/${program.id}/edit`)}>Edit weeks & days</button>}
         </div>
 
         {/* Block Selector */}
+        {activePlan && <p className="text-xs text-gray-500 dark:text-gray-400">You are viewing the program template. Your active schedule keeps the exercises saved when it was scheduled; if the program changes, Programs offers to update your upcoming workouts. Open a scheduled session to see its exact prescription.</p>}
         <div className="flex gap-2">
           {program.blocks.map((b, idx) => (
             <button
               key={b.blockNumber}
-              onClick={() => { setSelectedBlockIdx(idx); setSelectedWeekIdx(0); setExpandedDay(null); }}
+              onClick={() => selectProgramLocation(program.id, idx, 0)}
               className={`flex-1 py-2.5 px-4 rounded-lg font-medium text-sm transition-colors ${
                 selectedBlockIdx === idx
                   ? 'bg-primary-600 text-white shadow-md'
@@ -377,8 +386,9 @@ export function Blocks() {
         {/* Week Selector Dropdown */}
         <div className="relative">
           <select
+            aria-label="Program week"
             value={selectedWeekIdx}
-            onChange={(e) => { setSelectedWeekIdx(Number(e.target.value)); setExpandedDay(null); }}
+            onChange={(e) => selectProgramLocation(program.id, selectedBlockIdx, Number(e.target.value))}
             className="w-full appearance-none bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-3 pr-10 font-medium text-gray-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
           >
             {block.weeks.map((w, idx) => (
@@ -431,7 +441,11 @@ export function Blocks() {
             }
 
             const isExpanded = expandedDay === `${dayIdx}`;
-            const isDone = completedBlockDays.includes(`${program.id}-${selectedBlockIdx}-${selectedWeekIdx}-${day.dayName}`);
+            const planned = activePlan?.workouts.find((workout) => workout.blockIndex === selectedBlockIdx && workout.weekIndex === selectedWeekIdx && workout.dayIndex === dayIdx);
+            const isDone = planned ? Boolean(completedScheduledSession(sessions, planned.id)) : sessions.some((session) =>
+              session.completed && session.origin?.programId === program.id && session.origin.blockIndex === selectedBlockIdx &&
+              session.origin.weekIndex === selectedWeekIdx && session.origin.dayIndex === dayIdx &&
+              isSameWeek(parseDateStamp(session.date), parseDateStamp(today), { weekStartsOn: 1 }));
             return (
               <div key={dayIdx}>
                 <div className={`bg-white dark:bg-gray-800 rounded-xl border overflow-hidden ${
@@ -439,9 +453,11 @@ export function Blocks() {
                     ? 'border-primary-300 dark:border-primary-700'
                     : 'border-gray-200 dark:border-gray-700'
                 }`}>
+                  <div className="flex items-center">
                   <button
                     onClick={() => toggleDay(`${dayIdx}`)}
-                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors"
+                    aria-expanded={isExpanded}
+                    className="flex-1 min-w-0 flex items-center gap-3 px-4 py-3 hover:bg-gray-50 dark:hover:bg-gray-750 transition-colors"
                   >
                     <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
                       day.isCustom
@@ -464,29 +480,30 @@ export function Blocks() {
                       <p className="text-xs text-gray-500 dark:text-gray-400">{day.exercises.length} exercises</p>
                     </div>
                     {!editMode && (
-                      <button
-                        onClick={(e) => { e.stopPropagation(); toggleBlockDayDone(program.id, selectedBlockIdx, selectedWeekIdx, day.dayName); }}
+                      <span
                         className={`flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium flex-shrink-0 transition-colors ${
                           isDone
                             ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
                             : 'bg-gray-100 text-gray-400 dark:bg-gray-700 dark:text-gray-400'
                         }`}
-                        aria-label={isDone ? 'Mark workout not done' : 'Mark workout done'}
+                        aria-label={isDone ? 'Workout completed from logged session' : 'Workout not yet logged'}
                       >
                         <Check className="w-3.5 h-3.5" />
-                        {isDone ? 'Done' : 'Mark'}
-                      </button>
+                        {isDone ? 'Logged' : planned?.skipped ? 'Skipped' : 'To do'}
+                      </span>
                     )}
+                    <ChevronDown className={`w-5 h-5 text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                  </button>
                     {editMode && (
                       <button
+                        aria-label={`Delete ${day.dayName}`}
                         onClick={(e) => { e.stopPropagation(); handleDeleteDay(dayIdx); }}
                         className="p-1.5 text-red-400 hover:text-red-600 dark:hover:text-red-300"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     )}
-                    <ChevronDown className={`w-5 h-5 text-gray-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
-                  </button>
+                  </div>
 
                   {isExpanded && (
                     <div className="border-t border-gray-100 dark:border-gray-700">
@@ -505,11 +522,11 @@ export function Blocks() {
                       {!editMode && (
                         <div className="px-3 py-3">
                           <button
-                            onClick={() => handleStartFromBlock(day.dayName, day.exercises)}
+                            onClick={() => planned ? navigate(`/training/${planned.id}`) : handleStartFromBlock(dayIdx)}
                             className="w-full flex items-center justify-center gap-2 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-lg font-medium text-sm transition-colors"
                           >
                             <Play className="w-4 h-4" />
-                            Start Workout
+                            {planned ? isDone ? 'Review completed session' : 'Open scheduled session' : 'Start workout'}
                           </button>
                         </div>
                       )}

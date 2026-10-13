@@ -30,6 +30,7 @@ export function WorkoutTemplates() {
     template.routines.forEach((routine) => {
       addRoutine({
         name: `${template.name} - ${routine.dayName}`,
+        program: template.name,
         description: `Part of ${template.name} program`,
         exercises: routine.exercises.map((ex) => ({
           id: uuidv4(),
