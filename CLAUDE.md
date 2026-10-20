@@ -14,7 +14,8 @@ and verification. The website was deployed on October 5, 2026 with explicit user
 authorization (Hosting version `a6fe7c40e0a0f66f`), and again on October 13, 2026
 (owner-requested) with the PDF-accurate PowerBuilding program, the workout "Last time"
 panel and "Update upcoming workouts" (commit `fd3a73b`, pushed to the branch; HTML is
-now served `no-cache`). Functions remain local and
+now served `no-cache`), and on October 20, 2026 with the iPhone input-zoom / floating
+bottom-bar fix (`a97ecff` on `claude/ios-input-scroll-r7k2`). Functions remain local and
 undeployed; billing and the Functions API are disabled. Changes are not merged.
 The integration Firestore rules were deployed with user approval on October 5,
 2026 and read back to verify they match the tested local rules.

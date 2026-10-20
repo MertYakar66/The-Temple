@@ -7,6 +7,11 @@ Functions for Siri. No backend server.
 - **Hosting target:** `myapp` → site `thetemple` → https://thetemple.web.app
 - **Functions region:** `us-central1` (Node 22)
 
+**October 20, 2026:** website redeployed at the owner's request from branch
+`claude/ios-input-scroll-r7k2` (commit `a97ecff`, stacked on the October 13 branch):
+16px minimum for text-entry controls on touch screens (stops iPhone focus zoom), bottom
+bars hidden while typing, scroll-to-top on new screens. Hosting only; no data-layer change.
+
 **October 13, 2026:** website redeployed at the owner's request from branch
 `claude/athlete-assistant-k4m7` (PowerBuilding rewrite, "Last time" panel, plan update).
 A read-only production backup was taken first (`backups/20261013_184802_backup.json`,
