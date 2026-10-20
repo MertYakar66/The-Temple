@@ -8,7 +8,17 @@
   }
 
   body {
-    @apply bg-gray-50 text-gray-900 min-h-screen;
+    @apply bg-gray-50 text-gray-900 min-h-svh;
+  }
+
+  /* iOS Safari zooms the page in when a focused field's font-size is under
+     16px, and stays zoomed (fixed bars then drift as you scroll). On touch
+     screens, floor text-entry controls at 16px. Specificity (0,1,1) beats
+     .text-sm / .text-xs (0,1,0); controls already larger keep their size. */
+  @media (pointer: coarse) {
+    :is(input, select, textarea):not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='button'], [type='submit'], [type='reset'], [type='image'], .text-lg, .text-xl, .text-2xl, .text-3xl) {
+      font-size: 16px;
+    }
   }
 
   /* Dark mode base styles */
@@ -58,6 +68,13 @@
   .input-label {
     @apply block text-sm font-medium text-gray-700 mb-1
            dark:text-gray-300;
+  }
+}
+
+@layer utilities {
+  /* Home-indicator clearance; env() is 0 unless the viewport meta sets viewport-fit=cover. */
+  .pb-safe {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
 

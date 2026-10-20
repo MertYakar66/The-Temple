@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { useStore } from './store/useStore';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { Layout } from './components/layout/Layout';
+import { ScrollToTop } from './components/layout/ScrollToTop';
 // Eager — the auth/onboarding shell a logged-out or brand-new user sees first.
 import { Onboarding } from './pages/Onboarding';
 import { Login } from './pages/Login';
@@ -165,6 +166,7 @@ function AppRoutes() {
 function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       {import.meta.env.DEV && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true' && <div className="bg-amber-100 text-amber-950 text-center text-sm px-4 py-2">Local integration test · Synthetic data · Your iPhone is not connected</div>}
       <AuthProvider>
         <IphoneCalendarProvider>

@@ -6,6 +6,7 @@ import {
   BarChart3,
   Calendar,
 } from 'lucide-react';
+import { useKeyboardOpen } from '../../hooks/useKeyboardOpen';
 
 const navItems = [
   { to: '/', icon: Home, label: 'Home' },
@@ -16,8 +17,10 @@ const navItems = [
 ];
 
 export function BottomNav() {
+  // Hidden while typing: iOS would otherwise float it over the content above the keyboard.
+  const typing = useKeyboardOpen();
   return (
-    <nav className="fixed bottom-0 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 px-2 pb-safe">
+    <nav hidden={typing} className="fixed bottom-0 left-0 right-0 z-30 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 px-2 pb-safe">
       <div className="flex justify-around items-center h-16 max-w-lg mx-auto">
         {navItems.map(({ to, icon: Icon, label }) => (
           <NavLink

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, X, Clock, Save, Play, Layers, Dumbbell, ChevronDown, ChevronRight, Edit2, History } from 'lucide-react';
 import { useStore } from '../store/useStore';
@@ -13,6 +13,7 @@ import { RoutineGroupEditModal } from '../components/workout/RoutineGroupEditMod
 import { pluralize } from '../utils/pluralize';
 import { DailyBriefing } from '../components/workout/DailyBriefing';
 import { FinishWorkoutDialog } from '../components/workout/FinishWorkoutDialog';
+import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
 
 function ProgramAccordion({
   programName,
@@ -111,6 +112,8 @@ function ProgramAccordion({
 
 export function Workout() {
   const navigate = useNavigate();
+  // Fixed bars float over the fields on iOS while the keyboard is up; hide them while typing.
+  const typing = useKeyboardOpen();
   const currentSession = useStore((state) => state.currentSession);
   const routines = useStore((state) => state.routines);
   const user = useStore((state) => state.user);
@@ -125,6 +128,15 @@ export function Workout() {
   const toggleSetComplete = useStore((state) => state.toggleSetComplete);
   const startWorkoutFromRoutine = useStore((state) => state.startWorkoutFromRoutine);
   const customPrograms = useStore((state) => state.customPrograms);
+
+  // A session started here (name, routine or the daily briefing) replaces the
+  // start screen on the same route, so ScrollToTop does not fire; open it at the top.
+  const sessionId = currentSession?.id;
+  const previousSessionId = useRef(sessionId);
+  useLayoutEffect(() => {
+    if (sessionId && !previousSessionId.current) window.scrollTo(0, 0);
+    previousSessionId.current = sessionId;
+  }, [sessionId]);
 
   // Get user's preferred unit system, default to metric
   const unitSystem = user?.unitSystem || 'metric';
@@ -432,12 +444,15 @@ export function Workout() {
         onSave={() => { endWorkout(); navigate('/'); }}
       />}
       {showRestTimer && (
-        <RestTimer key={restTimerKey} defaultSeconds={restSeconds} onClose={() => setShowRestTimer(false)} />
+        // Hidden, not unmounted, while typing so the countdown keeps running.
+        <div hidden={typing}>
+          <RestTimer key={restTimerKey} defaultSeconds={restSeconds} onClose={() => setShowRestTimer(false)} />
+        </div>
       )}
 
       {/* Bottom action bar */}
       {currentSession.exercises.length > 0 && (
-        <div className="fixed bottom-20 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 p-4">
+        <div hidden={typing} className="fixed bottom-20 left-0 right-0 z-30 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 p-4">
           <div className="max-w-lg mx-auto flex gap-3">
             <button
               onClick={() => setShowRestTimer(true)}
