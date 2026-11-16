@@ -132,6 +132,17 @@ describe('matchPreviousInstance', () => {
     expect(matchPreviousInstance(previous, reworded, 1, 1)).toEqual({ index: 1, exact: true });
     expect(matchPreviousInstance(previous, p(), 1, 1)).toEqual({ index: 0, exact: false });
   });
+
+  it('prefers matching targets to position and does not call a changed single row an exact match', () => {
+    const reversed = { ...previous, instances: [backOff, top] };
+    expect(matchPreviousInstance(reversed, getPrescription(top), 1, 2)).toEqual({ index: 1, exact: true });
+    expect(matchPreviousInstance({ ...previous, instances: [top] }, getPrescription(backOff), 1, 1)).toEqual({ index: 0, exact: false });
+  });
+
+  it('keeps top sets with top sets when loading changes and rows are reordered', () => {
+    const reversed = { ...previous, instances: [backOff, top] };
+    expect(matchPreviousInstance(reversed, { ...getPrescription(top)!, intensity: '85% 1RM' }, 1, 2)).toEqual({ index: 1, exact: false });
+  });
 });
 
 describe('program rows', () => {

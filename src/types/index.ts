@@ -131,6 +131,17 @@ export interface PersonalRecord {
   workoutSessionId: string;
 }
 
+export type MainLift = 'bench' | 'squat' | 'deadlift' | 'ohp';
+
+/** Manually recorded 1RM used for percentage targets, separate from logged set PRs. */
+export interface LiftMaxEntry {
+  id: string;
+  lift: MainLift;
+  weightKg: number | null;
+  date: string;
+  recordedAt: string;
+}
+
 export interface WeeklyStats {
   weekStart: string;
   workoutCount: number;

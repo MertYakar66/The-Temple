@@ -5,8 +5,9 @@
 import type { BlockProgram } from './minMaxProgram';
 import { minMaxProgram } from './minMaxProgram';
 import { powerbuildingProgram } from './powerbuildingProgram';
+import { powerbuildingV2 } from './powerbuildingV2';
 
-export const blockPrograms: BlockProgram[] = [minMaxProgram, powerbuildingProgram];
+export const blockPrograms: BlockProgram[] = [minMaxProgram, powerbuildingProgram, powerbuildingV2];
 
 // The id used before programs were namespaced — kept so the v3 store migration
 // can remap legacy customization keys (`"${block}-${week}"`) onto it.

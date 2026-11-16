@@ -203,6 +203,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         state.routines === prevState.routines &&
         state.exercises === prevState.exercises &&
         state.personalRecords === prevState.personalRecords &&
+        state.liftMaxes === prevState.liftMaxes &&
         state.weightEntries === prevState.weightEntries &&
         state.exerciseGoals === prevState.exerciseGoals &&
         state.blockCustomizations === prevState.blockCustomizations &&

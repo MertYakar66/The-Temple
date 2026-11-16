@@ -35,6 +35,7 @@ import { isDateStampInRange, parseDateStamp, getDateStamp } from '../utils/date'
 import { getCompletedSetCount, getTotalVolume } from '../utils/workoutMetrics';
 import { kgToDisplay, displayToKg, getWeightUnit } from '../utils/weight';
 import type { WeightEntry } from '../types';
+import { LiftMaxPanel } from '../components/workout/LiftMaxPanel';
 
 type TimeRange = '7d' | '30d' | '90d' | 'all';
 type ProgressTab = 'workout' | 'nutrition' | 'body';
@@ -331,6 +332,7 @@ export function Progress() {
       {/* Workout Tab */}
       {activeTab === 'workout' && (
         <>
+          <LiftMaxPanel unitSystem={unitSystem} />
           {/* Stats overview */}
           <div className="grid grid-cols-3 gap-3">
             <div className="card text-center">

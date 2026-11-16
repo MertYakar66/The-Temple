@@ -1,6 +1,6 @@
 /**
  * useStore — workout/weight/PR/blocks Zustand store. The largest store
- * Persisted at `version: 6` under `workout-tracker-storage`.
+ * Persisted at `version: 7` under `workout-tracker-storage`.
  *
  * Cloud sync ships a LEAN projection: `getCloudSyncData()` strips the
  * static `exercises` array down to `{id, name}` (the full data is bundled
@@ -25,6 +25,8 @@ import type {
   Routine,
   RoutineExercise,
   PersonalRecord,
+  LiftMaxEntry,
+  MainLift,
   Exercise,
   WeightEntry,
   ExerciseGoal,
@@ -118,6 +120,8 @@ interface AppState {
   startProgramWorkout: (id: string, block: number, week: number, day: number) => void;
 
   // Personal Records
+  liftMaxes: LiftMaxEntry[];
+  recordLiftMax: (lift: MainLift, weightKg: number | null) => void;
   personalRecords: PersonalRecord[];
   checkAndUpdatePR: (exerciseId: string, exerciseName: string, weight: number, reps: number, sessionId: string) => void;
 
@@ -684,6 +688,16 @@ export const useStore = create<AppState>()(
       },
 
       // Personal Records
+      liftMaxes: [],
+      recordLiftMax: (lift, weightKg) => {
+        if (!['bench', 'squat', 'deadlift', 'ohp'].includes(lift)
+          || (weightKg !== null && (!Number.isFinite(weightKg) || weightKg <= 0))) {
+          throw new Error('Enter a positive weight or leave it blank to clear.');
+        }
+        set((state) => ({ liftMaxes: [...state.liftMaxes, {
+          id: uuidv4(), lift, weightKg, date: getDateStamp(), recordedAt: new Date().toISOString(),
+        }] }));
+      },
       personalRecords: [],
 
       checkAndUpdatePR: (exerciseId, exerciseName, weight, reps, sessionId) => {
@@ -1083,6 +1097,7 @@ export const useStore = create<AppState>()(
       // Cloud sync
       loadFromCloud: (data) => {
         set({
+          liftMaxes: (data.liftMaxes as LiftMaxEntry[]) ?? [],
           customPrograms: (data.customPrograms as BlockProgram[]) ?? [],
           trainingPlans: (data.trainingPlans as TrainingPlan[]) ?? [],
           user: (data.user as UserProfile) ?? get().user,
@@ -1113,6 +1128,7 @@ export const useStore = create<AppState>()(
           routines: state.routines,
           exercises: leanExercises,
           personalRecords: state.personalRecords,
+          liftMaxes: state.liftMaxes,
           weightEntries: state.weightEntries,
           exerciseGoals: state.exerciseGoals,
           blockCustomizations: state.blockCustomizations,
@@ -1131,6 +1147,7 @@ export const useStore = create<AppState>()(
           routines: defaultRoutines,
           exercises: defaultExercises,
           personalRecords: [],
+          liftMaxes: [],
           weightEntries: [],
           exerciseGoals: [],
           newPRs: [],
@@ -1141,9 +1158,10 @@ export const useStore = create<AppState>()(
     }),
     {
       name: 'workout-tracker-storage',
-      version: 6,
+      version: 7,
       migrate: (persistedState: unknown, version: number) => {
         let state = persistedState as Partial<AppState>;
+        if (version < 7) state = { ...state, liftMaxes: [] };
         if (version < 5) state = { ...state, customPrograms: [], trainingPlans: [] };
         if (version < 6) state = { ...state, trainingPlans: (state.trainingPlans ?? []).map((plan) => ({ ...plan,
           workouts: plan.workouts.map((workout) => ({ ...workout, time: workout.time ?? null, durationMinutes: workout.durationMinutes ?? null })),

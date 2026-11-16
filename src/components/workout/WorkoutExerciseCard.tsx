@@ -6,6 +6,8 @@ import { PreviousSessionPanel } from './PreviousSessionPanel';
 import { useStore } from '../../store/useStore';
 import { kgToDisplay, displayToKg, getWeightUnit } from '../../utils/weight';
 import { getBlockProgram } from '../../data/blockPrograms';
+import { displayLoad, suggestedWeight } from '../../utils/liftMaxes';
+import { Link } from 'react-router-dom';
 import {
   findPreviousExerciseSession,
   formatPrescription,
@@ -49,7 +51,8 @@ export function WorkoutExerciseCard({
   const workoutSessions = useStore((state) => state.workoutSessions);
   const trainingPlans = useStore((state) => state.trainingPlans);
   const customPrograms = useStore((state) => state.customPrograms);
-  const currentSessionId = useStore((state) => state.currentSession?.id);
+  const currentSession = useStore((state) => state.currentSession);
+  const liftMaxes = useStore((state) => state.liftMaxes);
   const getExerciseGoal = useStore((state) => state.getExerciseGoal);
   const setExerciseGoal = useStore((state) => state.setExerciseGoal);
 
@@ -58,9 +61,11 @@ export function WorkoutExerciseCard({
   const doneSets = workoutExercise.sets.filter((s) => s.completed).length;
   const isDuplicate = instanceCount > 1;
   const today = getPrescription(workoutExercise);
+  const suggestion = suggestedWeight(workoutExercise.exercise.name, today?.intensity ?? null, liftMaxes);
+  const role = /^top set/i.test(today?.note ?? '') ? 'Top set' : /^back-off/i.test(today?.note ?? '') ? 'Back-off sets' : null;
   // The last completed session that included this exercise, and which of its
   // rows (top set, back-off, ...) lines up with this card.
-  const previous = findPreviousExerciseSession(workoutSessions, workoutExercise.exerciseId, currentSessionId);
+  const previous = findPreviousExerciseSession(workoutSessions, workoutExercise.exerciseId, currentSession?.id, currentSession ?? undefined);
   const match = previous ? matchPreviousInstance(previous, today, occurrence, instanceCount) : null;
   const previousRow = previous && match ? previous.instances[match.index] : null;
   const previousWeek = previous
@@ -104,7 +109,7 @@ export function WorkoutExerciseCard({
               </h3>
               {isDuplicate && (
                 <span className="text-xs font-medium bg-purple-100 dark:bg-purple-900/40 text-purple-700 dark:text-purple-300 px-2 py-0.5 rounded-full whitespace-nowrap">
-                  {occurrence} of {instanceCount}
+                  {role ?? `${occurrence} of ${instanceCount}`}
                 </span>
               )}
             </div>
@@ -117,6 +122,8 @@ export function WorkoutExerciseCard({
           ) : (
             <ChevronDown className="w-5 h-5 text-gray-400 ml-auto" />
           )}
+
+
         </button>
 
         <button
@@ -150,6 +157,13 @@ export function WorkoutExerciseCard({
             </div>
           )}
 
+          {suggestion && <div className="mb-3 rounded-lg bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800 px-3 py-2">
+            <p className="text-sm font-semibold text-primary-800 dark:text-primary-200">Suggested weight: {suggestion.lowKg !== null && suggestion.highKg !== null
+              ? `${displayLoad(suggestion.lowKg, unitSystem)}${suggestion.lowKg !== suggestion.highKg ? `–${displayLoad(suggestion.highKg, unitSystem)}` : ''} ${weightUnit}`
+              : <Link className="underline" to="/progress">Set your {suggestion.liftName} 1RM</Link>}</p>
+            {suggestion.maxKg !== null && <p className="text-xs text-primary-700 dark:text-primary-300 mt-0.5">Based on {suggestion.liftName} 1RM · {displayLoad(suggestion.maxKg, unitSystem)} {weightUnit}</p>}
+          </div>}
+
           {/* Last time: target/notes then (when different from today) and every completed set */}
           {previous && match && (
             <PreviousSessionPanel
@@ -160,6 +174,7 @@ export function WorkoutExerciseCard({
               unitSystem={unitSystem}
             />
           )}
+          {!previous && <p className="mb-3 rounded-lg bg-blue-50 dark:bg-blue-900/20 p-3 text-sm text-blue-800 dark:text-blue-200">Last time: no completed sets recorded for this exercise yet.</p>}
 
           {/* Goal Display */}
           {currentGoal && !showGoalEditor && (

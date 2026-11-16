@@ -30,6 +30,8 @@ export function buildTrainingPlan(program: BlockProgram, options: ScheduleOption
     throw new Error('Workout duration must be between 15 and 300 minutes.');
   }
   const start = parseDateStamp(options.startDate);
+  const useProgramRestDays = options.useProgramRestDays === true
+    && ['powerbuilding', 'powerbuilding-v2'].includes(program.id);
   const weekdays = [...new Set(options.weekdays)];
   if (!weekdays.length || weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
     throw new Error('Choose your training days.');
@@ -40,11 +42,15 @@ export function buildTrainingPlan(program: BlockProgram, options: ScheduleOption
   program.blocks.forEach((block, blockIndex) => block.weeks.forEach((_week, weekIndex) => {
     const trainingDays = getDays(blockIndex, weekIndex).map((day, dayIndex) => ({ day, dayIndex }))
       .filter(({ day }) => day.exercises.length > 0);
-    if (trainingDays.length > offsets.length) {
+    // Relative to the chosen start date: full-body rest after sessions 2 and 5,
+    // upper/lower rest after session 6, spaced tests, and the four-day deload.
+    const programOffsets: Record<number, number[]> = { 5: [0, 1, 3, 4, 5], 6: [0, 1, 2, 3, 4, 5], 3: [0, 2, 4], 4: [0, 1, 3, 4] };
+    const weekOffsets = useProgramRestDays ? programOffsets[trainingDays.length] ?? offsets : offsets;
+    if (trainingDays.length > weekOffsets.length) {
       throw new Error(`Week ${weekNumber + 1} has ${trainingDays.length} workouts. Choose at least that many training days.`);
     }
     trainingDays.forEach(({ day, dayIndex }, slot) => workouts.push({
-      id: uuid(), date: getDateStamp(addDays(start, weekNumber * 7 + offsets[slot])),
+      id: uuid(), date: getDateStamp(addDays(start, weekNumber * 7 + weekOffsets[slot])),
       time: options.time ?? null, durationMinutes: options.durationMinutes ?? null, blockIndex, weekIndex, dayIndex,
       weekNumber: weekNumber + 1, title: day.dayName,
       exercises: structuredClone(day.exercises), skipped: false,

@@ -7,7 +7,6 @@ import { parseDateStamp } from '../../utils/date';
 import {
   formatPrescription,
   getPrescription,
-  isPercentIntensity,
   numberedCompletedSets,
   sameNote,
   sameTarget,
@@ -76,14 +75,14 @@ export function PreviousSessionPanel({ previous, match, today, weekNumber, unitS
               {noteSame ? 'Same target and notes as today.' : 'Same target as today. The note was different:'}
             </p>
           )}
+          {!targetSame && <p className="text-xs font-medium text-blue-700 dark:text-blue-300">{matchedPrescription ? 'Different target last time — compare the completed sets below.' : 'Previous target was not recorded.'}</p>}
           {ordered.map((index) => {
             const instance = instances[index];
             const prescription = getPrescription(instance);
-            const percent = prescription?.intensity && isPercentIntensity(prescription.intensity) ? prescription.intensity : null;
             const matchedRow = index === matchedIndex;
             // The matching row repeats only what differs from today; other rows show their target.
             const target = prescription ? formatPrescription(prescription) : '';
-            const showTarget = !!target && (!matchedRow || !targetSame);
+            const showTarget = !!target;
             const showNote = matchedRow && !noteSame && (!!prescription?.note || !!today?.note);
             return (
               <div
@@ -93,7 +92,7 @@ export function PreviousSessionPanel({ previous, match, today, weekNumber, unitS
                 {instances.length > 1 && (
                   <p className="text-xs font-medium text-blue-700 dark:text-blue-300 mb-0.5">
                     {matchedRow
-                      ? (match.exact ? 'Matching row' : `Row 1 of ${instances.length} (no row with today's target)`)
+                      ? (match.exact ? 'Matching target' : `Previous row ${index + 1} of ${instances.length} · different target`)
                       : `Also that day (row ${index + 1} of ${instances.length})`}
                   </p>
                 )}
@@ -115,7 +114,6 @@ export function PreviousSessionPanel({ previous, match, today, weekNumber, unitS
                       {set.durationSeconds !== undefined ? `${set.durationSeconds} s` : `${set.reps} reps`}
                       {' · '}
                       {set.weight ? kg(set.weight) : 'bodyweight'}
-                      {percent && ` · ${percent}`}
                       {set.rir !== undefined && set.rir !== null && ` · RIR ${set.rir}`}
                       {set.notes && <span className="block text-xs italic text-gray-500 dark:text-gray-400">“{set.notes}”</span>}
                     </li>

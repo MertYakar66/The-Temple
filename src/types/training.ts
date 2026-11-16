@@ -38,6 +38,7 @@ export interface WorkoutOrigin {
 export interface ScheduleOptions {
   startDate: string;
   weekdays: number[];
+  useProgramRestDays?: boolean;
   time?: string;
   durationMinutes?: number;
 }

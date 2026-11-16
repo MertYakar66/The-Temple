@@ -7,6 +7,14 @@ slash commands; `docs/` holds load-on-demand depth.
 
 ## What this is
 
+**November 16, 2026 workout update:** Hosting now includes the manual main-lift
+1RM records in Progress, percentage-based suggested weights, clearer previous
+workout targets/results, and a separate revised Powerbuilding block. Source:
+`claude/workout-reference-m4p8`. Workout persistence is v7 (`liftMaxes`); the
+original program and logged history keep their identities. Powerbuilding
+scheduling can follow the program's rest days. See
+`docs/programs/workout-reference.md` for behavior and verification.
+
 **Current local feature work:** dated programs and the Home athlete assistant on
 `claude/athlete-assistant-k4m7`; see `docs/ATHLETE_ASSISTANT.md` and
 `docs/IPHONE_CALENDAR.md` for behavior, data contracts, calendar/Siri integration

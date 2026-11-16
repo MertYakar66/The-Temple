@@ -121,6 +121,8 @@ function ScheduleProgram({ program, onClose }: { program: BlockProgram; onClose:
   useStore((state) => state.blockCustomizations);
   const today = useToday();
   const [startDate, setStartDate] = useState(today);
+  const supportsProgramRest = ['powerbuilding', 'powerbuilding-v2'].includes(program.id);
+  const [useProgramRestDays, setUseProgramRestDays] = useState(supportsProgramRest);
   const dialogRef = useDialog(onClose);
   const maxDays = Math.max(...program.blocks.flatMap((block, blockIndex) => block.weeks.map((_week, weekIndex) => getDays(program.id, blockIndex, weekIndex).filter((day) => day.exercises.length).length)));
   let weekNumber = 0;
@@ -133,7 +135,7 @@ function ScheduleProgram({ program, onClose }: { program: BlockProgram; onClose:
   const replacing = useStore((state) => state.trainingPlans.some((plan) => !plan.archivedAt));
   const [error, setError] = useState('');
   const preview = (() => {
-    try { return { plan: buildTrainingPlan(program, { startDate, weekdays }, (block, week) => getDays(program.id, block, week)), error: '' }; }
+    try { return { plan: buildTrainingPlan(program, { startDate, weekdays, useProgramRestDays }, (block, week) => getDays(program.id, block, week)), error: '' }; }
     catch (e) { return { plan: null, error: (e as Error).message }; }
   })();
 
@@ -141,16 +143,17 @@ function ScheduleProgram({ program, onClose }: { program: BlockProgram; onClose:
     <form className="bg-white dark:bg-gray-800 rounded-2xl p-5 w-full max-w-lg max-h-[90dvh] overflow-y-auto space-y-4" onSubmit={(event) => {
       event.preventDefault();
       if (replacing && !replaceConfirmed) { setError('Confirm replacing the active schedule before continuing.'); return; }
-      try { useStore.getState().scheduleProgram(program.id, { startDate, weekdays }); onClose(); navigate('/'); }
+      try { useStore.getState().scheduleProgram(program.id, { startDate, weekdays, useProgramRestDays }); onClose(); navigate('/'); }
       catch (e) { setError((e as Error).message); }
     }}>
       <h2 id="schedule-title" className="text-xl font-bold text-gray-900 dark:text-white">Schedule {program.name}</h2>
       <p className="text-sm text-gray-500 dark:text-gray-400">Workouts follow their program order on your chosen days. Each training week spans seven days from your start date.</p>
       {!!emptyWeeks.length && <p className="text-sm text-amber-700 dark:text-amber-300">Weeks without workouts: {emptyWeeks.join(', ')}. No sessions will be added for these weeks. Add exercises in the program editor if they are not intended as rest weeks.</p>}
       <label className="block text-sm text-gray-700 dark:text-gray-200">Week 1 starts<input required type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)} className="input mt-1 w-full" /></label>
-      <fieldset><legend className="text-sm text-gray-700 dark:text-gray-200 mb-2">Training days · choose at least {maxDays}</legend>
+      {supportsProgramRest && <label className="flex items-start gap-2 text-sm text-gray-700 dark:text-gray-200"><input type="checkbox" checked={useProgramRestDays} onChange={(event) => setUseProgramRestDays(event.target.checked)} className="mt-1" /><span>Follow the program’s rest days. Full Body weeks rest after days 2 and 5; Upper/Lower weeks rest after day 6. Max tests and the deload are spaced out.</span></label>}
+      {!useProgramRestDays && <fieldset><legend className="text-sm text-gray-700 dark:text-gray-200 mb-2">Training days · choose at least {maxDays}</legend>
         <div className="grid grid-cols-7 gap-1">{[1, 2, 3, 4, 5, 6, 0].map((day) => <button type="button" key={day} aria-pressed={weekdays.includes(day)} onClick={() => setWeekdays((days) => days.includes(day) ? days.filter((value) => value !== day) : [...days, day])} className={`rounded-lg py-3 text-xs font-medium ${weekdays.includes(day) ? 'bg-primary-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200'}`}>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day]}</button>)}</div>
-      </fieldset>
+      </fieldset>}
       <div className="rounded-xl bg-primary-50 dark:bg-primary-900/20 p-3 text-sm text-primary-800 dark:text-primary-200">Your iPhone Calendar sets the time. After syncing, each training day uses its existing <strong>Workout</strong> event. No extra event is created. <Link to="/settings/calendar" className="underline">Set up iPhone sync</Link></div>
       {preview.plan && <div className="rounded-xl bg-gray-50 dark:bg-gray-700/50 p-3 text-sm space-y-2 text-gray-700 dark:text-gray-200"><p className="font-semibold">First week preview</p>{preview.plan.workouts.filter((workout) => workout.weekNumber === 1).map((workout) => <p key={workout.id}>{format(parseDateStamp(workout.date), 'EEE, MMM d')} · {workout.title}</p>)}<p className="text-xs">{preview.plan.workouts.length} dated workouts. Completion is tracked separately for each week and each new run.</p></div>}
       {(error || preview.error) && <p role="alert" className="text-red-600 dark:text-red-400 text-sm">{error || preview.error}</p>}

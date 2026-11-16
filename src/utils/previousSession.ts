@@ -191,12 +191,16 @@ export function matchPreviousInstance(
   instanceCount: number,
 ): PreviousInstanceMatch {
   const { instances } = previous;
-  if (instances.length === 1) return { index: 0, exact: true };
-  if (instances.length === instanceCount && occurrence <= instances.length) return { index: occurrence - 1, exact: true };
   const same = instances.findIndex((we) => samePrescription(getPrescription(we), today));
   if (same >= 0) return { index: same, exact: true };
   const similar = today ? instances.findIndex((we) => sameTarget(getPrescription(we), today)) : -1;
-  return similar >= 0 ? { index: similar, exact: true } : { index: 0, exact: false };
+  if (similar >= 0) return { index: similar, exact: true };
+  const role = (p: ExercisePrescription | null) => /^top set/i.test(p?.note ?? '') ? 'top' : /^back-off/i.test(p?.note ?? '') ? 'back-off' : null;
+  const todayRole = role(today);
+  const sameRole = todayRole ? instances.findIndex((we) => role(getPrescription(we)) === todayRole) : -1;
+  if (sameRole >= 0) return { index: sameRole, exact: false };
+  if (instances.length === instanceCount && occurrence <= instances.length) return { index: occurrence - 1, exact: !today };
+  return { index: 0, exact: false };
 }
 
 /** Completed sets only — skipped sets keep their pre-filled targets and would mislead. */
