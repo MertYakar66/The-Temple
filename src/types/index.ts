@@ -57,7 +57,7 @@ export interface WorkoutSet {
   completed: boolean;
   rir?: number | null; // Reps In Reserve (0-5); null clears
   rpe?: number; // Rate of Perceived Exertion (1-10)
-  notes?: string;
+  notes?: string | null; // null clears a per-set comment
 }
 
 export interface ExerciseGoal {

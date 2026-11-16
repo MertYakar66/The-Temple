@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, X, Clock, Save, Play, Layers, Dumbbell, ChevronDown, ChevronRight, Edit2, History } from 'lucide-react';
 import { useStore } from '../store/useStore';
-import { blockPrograms } from '../data/blockPrograms';
+import { blockPrograms, getBlockProgram } from '../data/blockPrograms';
 
 import type { Exercise, Routine } from '../types';
 import { ExerciseSelector } from '../components/workout/ExerciseSelector';
@@ -14,6 +14,8 @@ import { pluralize } from '../utils/pluralize';
 import { DailyBriefing } from '../components/workout/DailyBriefing';
 import { FinishWorkoutDialog } from '../components/workout/FinishWorkoutDialog';
 import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
+import { groupWorkoutExercises } from '../utils/workoutGroups';
+import { sessionWeekNumber } from '../utils/previousSession';
 
 function ProgramAccordion({
   programName,
@@ -128,6 +130,8 @@ export function Workout() {
   const toggleSetComplete = useStore((state) => state.toggleSetComplete);
   const startWorkoutFromRoutine = useStore((state) => state.startWorkoutFromRoutine);
   const customPrograms = useStore((state) => state.customPrograms);
+  const trainingPlans = useStore((state) => state.trainingPlans);
+  const [expandedExercise, setExpandedExercise] = useState<{ sessionId: string; groupId: string | null } | null>(null);
 
   // A session started here (name, routine or the daily briefing) replaces the
   // start screen on the same route, so ScrollToTop does not fire; open it at the top.
@@ -342,12 +346,17 @@ export function Workout() {
   // Active session - show workout logging
   const totalCompletedSets = getCompletedSetCount(currentSession.exercises);
   const totalSets = getTotalSetCount(currentSession.exercises);
+  const groups = groupWorkoutExercises(currentSession.exercises);
+  const expandedId = expandedExercise?.sessionId === currentSession.id ? expandedExercise.groupId
+    : groups.find((group) => group.entries.some((entry) => entry.exercise.sets.some((set) => !set.completed)))?.id ?? groups[0]?.id;
+  const weekNumber = sessionWeekNumber(currentSession, trainingPlans, (id) => customPrograms.find((program) => program.id === id) || getBlockProgram(id));
 
   return (
-    <div className="px-4 py-6 pb-32">
+    <div className="px-3 sm:px-4 py-5 pb-40">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-4">
         <div>
+          {weekNumber && currentSession.origin && <p className="text-[11px] uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">Week {weekNumber} · Day {currentSession.origin.dayIndex + 1}</p>}
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">{currentSession.name}</h1>
           {finishError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{finishError}</p>}
           <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -362,6 +371,7 @@ export function Workout() {
           <X className="w-6 h-6" />
         </button>
       </div>
+      <div role="progressbar" aria-label="Completed sets" aria-valuemin={0} aria-valuemax={totalSets || 1} aria-valuenow={totalCompletedSets} className="h-1 rounded-full bg-gray-200 dark:bg-gray-700 mb-5 overflow-hidden"><div className="h-full bg-primary-600 rounded-full" style={{ width: `${totalSets ? totalCompletedSets / totalSets * 100 : 0}%` }} /></div>
 
       {/* Exercises */}
       {currentSession.exercises.length === 0 ? (
@@ -376,26 +386,19 @@ export function Workout() {
           </button>
         </div>
       ) : (
-        <div className="space-y-4">
-          {currentSession.exercises.map((we, idx) => {
-            // Same exercise can appear multiple times in one day (different
-            // intensities). Compute this instance's 1-based occurrence and the
-            // total count so each card tracks its own previous-workout history.
-            const sameExercise = currentSession.exercises.filter(
-              (e) => e.exerciseId === we.exerciseId
-            );
-            const occurrence =
-              currentSession.exercises
-                .slice(0, idx + 1)
-                .filter((e) => e.exerciseId === we.exerciseId).length;
+        <div className="space-y-3">
+          {groups.map((group) => {
             return (
               <WorkoutExerciseCard
-                key={we.id}
-                workoutExercise={we}
-                onAddSet={() => addSetToExercise(we.id)}
-                onUpdateSet={(setId, updates) => updateSet(we.id, setId, updates)}
-                onRemoveSet={(setId) => removeSet(we.id, setId)}
-                onToggleSetComplete={(setId) => {
+                key={group.id}
+                group={group}
+                expanded={group.id === expandedId}
+                onToggleExpanded={() => setExpandedExercise({ sessionId: currentSession.id, groupId: group.id === expandedId ? null : group.id })}
+                onAddSet={addSetToExercise}
+                onUpdateSet={updateSet}
+                onRemoveSet={removeSet}
+                onToggleSetComplete={(exerciseId, setId) => {
+                  const we = currentSession.exercises.find((exercise) => exercise.id === exerciseId)!;
                   const wasCompleted = we.sets.find((set) => set.id === setId)?.completed;
                   toggleSetComplete(we.id, setId);
                   const completed = useStore.getState().currentSession?.exercises.find((exercise) => exercise.id === we.id)?.sets.find((set) => set.id === setId)?.completed;
@@ -406,10 +409,8 @@ export function Workout() {
                     setShowRestTimer(true);
                   }
                 }}
-                onRemove={() => removeExerciseFromSession(we.id)}
+                onRemove={() => group.entries.forEach((entry) => removeExerciseFromSession(entry.exercise.id))}
                 unitSystem={unitSystem}
-                occurrence={occurrence}
-                instanceCount={sameExercise.length}
               />
             );
           })}
@@ -456,17 +457,19 @@ export function Workout() {
           <div className="max-w-lg mx-auto flex gap-3">
             <button
               onClick={() => setShowRestTimer(true)}
+              aria-label="Rest Timer"
               className="btn-secondary flex-1 flex items-center justify-center gap-2"
             >
               <Clock className="w-5 h-5" />
-              Rest Timer
+              Rest
             </button>
             <button
               onClick={handleEndWorkout}
+              aria-label="Finish Workout"
               className="btn-primary flex-1 flex items-center justify-center gap-2"
             >
               <Save className="w-5 h-5" />
-              Finish Workout
+              Finish
             </button>
           </div>
         </div>

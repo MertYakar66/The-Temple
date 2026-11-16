@@ -180,9 +180,9 @@ export interface PreviousInstanceMatch {
 
 /**
  * Which previous instance lines up with the current card. When the previous
- * session had the same number of instances (e.g. top set + back-off both
- * days), match by position; otherwise match the prescription (then the same
- * loading with a reworded note), falling back to the first instance.
+ * Match the prescription, loading, then top/back-off role. Position breaks
+ * ties and handles legacy rows without role notes. The first-row fallback is
+ * for full history only; compact set comparisons require a corresponding row.
  */
 export function matchPreviousInstance(
   previous: PreviousExerciseSession,
@@ -191,13 +191,18 @@ export function matchPreviousInstance(
   instanceCount: number,
 ): PreviousInstanceMatch {
   const { instances } = previous;
-  const same = instances.findIndex((we) => samePrescription(getPrescription(we), today));
+  const find = (predicate: (we: WorkoutExercise) => boolean) => {
+    const position = occurrence - 1;
+    if (instances.length === instanceCount && instances[position] && predicate(instances[position])) return position;
+    return instances.findIndex(predicate);
+  };
+  const same = find((we) => samePrescription(getPrescription(we), today));
   if (same >= 0) return { index: same, exact: true };
-  const similar = today ? instances.findIndex((we) => sameTarget(getPrescription(we), today)) : -1;
+  const similar = today ? find((we) => sameTarget(getPrescription(we), today)) : -1;
   if (similar >= 0) return { index: similar, exact: true };
   const role = (p: ExercisePrescription | null) => /^top set/i.test(p?.note ?? '') ? 'top' : /^back-off/i.test(p?.note ?? '') ? 'back-off' : null;
   const todayRole = role(today);
-  const sameRole = todayRole ? instances.findIndex((we) => role(getPrescription(we)) === todayRole) : -1;
+  const sameRole = todayRole ? find((we) => role(getPrescription(we)) === todayRole) : -1;
   if (sameRole >= 0) return { index: sameRole, exact: false };
   if (instances.length === instanceCount && occurrence <= instances.length) return { index: occurrence - 1, exact: !today };
   return { index: 0, exact: false };

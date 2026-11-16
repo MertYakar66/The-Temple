@@ -32,6 +32,11 @@
 }
 
 @layer components {
+  .workout-set-grid {
+    @apply grid items-center gap-1;
+    grid-template-columns: 1.4rem minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, .85fr) 2.75rem 2.75rem;
+  }
+
   .btn-primary {
     @apply bg-primary-600 text-white px-4 py-2 rounded-lg font-medium
            hover:bg-primary-700 active:bg-primary-800 transition-colors

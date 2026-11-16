@@ -45,3 +45,34 @@ dates/rest spacing, and the PR editor/workout display. A 390px browser preview
 was visually inspected with no horizontal overflow. Hosting was deployed using
 `firebase deploy --only hosting:myapp`; Firebase config was verified in the
 bundle. Functions and Firestore rules were unchanged.
+
+## Compact workout layout
+
+The approved mobile design combines adjacent rows of the same exercise and
+tracking type into a single card. One card is expanded at a time. Top/back-off
+prescriptions and suggestions remain separate, while all their sets appear in
+one compact grid: set, last performance, weight, reps/seconds, comment, done.
+Grouping is presentation-only: original exercise IDs, set IDs and set positions
+remain intact. Non-adjacent repeats stay in place so supersets are not reordered.
+
+Previous results use the corresponding historical row and original set index;
+skipped sets display a dash. Ambiguous fallbacks and incompatible top/back-off
+or duration/repetition rows are not used as inline comparisons. Full completed
+history, previous targets/RIR/comments, current coaching notes and the 1RM basis
+are available under Details. Repeated identical targets use occurrence to break
+matching ties, so separate rows do not both inherit the first historical row.
+
+Each set has a comment icon, filled when a comment exists. It opens the comment,
+RIR and remove-set controls. Comments and RIR remain editable after completion;
+weight/repetition edits still require undoing completion. Clearing a comment
+writes `notes: null`. The existing optional field now accepts null; no stored
+keys or slices change and older comments remain compatible. Add-set, goal and
+remove-exercise actions are available from the exercise options menu.
+
+Verification: lint, production build and all 261 tests pass. Regression checks
+cover grouping without reordering, back-off edits reaching the correct source
+IDs, historical skipped sets, identical targets, duration/imperial display,
+completed-set comment editing, null clearing and cloud hydration. The actual
+components were inspected at 320px and 390px with no horizontal overflow, and
+in dark mode. The comment/RIR workflow was exercised in an isolated local
+fixture with no authentication or Firestore sync.

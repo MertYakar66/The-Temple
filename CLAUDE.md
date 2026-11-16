@@ -15,6 +15,12 @@ original program and logged history keep their identities. Powerbuilding
 scheduling can follow the program's rest days. See
 `docs/programs/workout-reference.md` for behavior and verification.
 
+The approved compact workout layout groups adjacent instances of the same
+exercise on screen (top/back-off sets), preserving their stored IDs and order.
+Previous results sit beside each set; full history and coaching notes are under
+Details. Every set retains a comment/RIR editor, including completed sets.
+Cleared comments emit `null`. No new persisted slice or Firestore path.
+
 **Current local feature work:** dated programs and the Home athlete assistant on
 `claude/athlete-assistant-k4m7`; see `docs/ATHLETE_ASSISTANT.md` and
 `docs/IPHONE_CALENDAR.md` for behavior, data contracts, calendar/Siri integration
