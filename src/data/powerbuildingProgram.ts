@@ -20,6 +20,7 @@
 // sessions reference weeks by index.
 
 import type { BlockProgram, BlockDay, BlockExercise } from './minMaxProgram';
+import { revisePowerbuildingProgram } from './powerbuildingReplacements';
 
 // RPE → RIR. The program prescribes RPE; the app's block model uses RIR.
 function rpeToRir(rpe: string): string {
@@ -1027,7 +1028,8 @@ const week11Days: BlockDay[] = [
       'B2: superset with Barbell / EZ Bar Curl. Alternate the two, resting 30 sec between. Barbell or EZ bar, on a bench, with constant tension on the triceps.'),
   ]),
 ];
-export const powerbuildingProgram: BlockProgram = {
+// Retained as a source reference; the app exposes the user's replacements below.
+export const powerbuildingSourceProgram: BlockProgram = {
   id: 'powerbuilding',
   name: 'Jeff Nippard Powerbuilding System 5-6x',
   frequency: '5-6x Per Week',
@@ -1075,3 +1077,5 @@ export const powerbuildingProgram: BlockProgram = {
     },
   ],
 };
+
+export const powerbuildingProgram = revisePowerbuildingProgram(powerbuildingSourceProgram);

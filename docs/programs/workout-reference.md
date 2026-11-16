@@ -25,11 +25,27 @@ or back-off purpose, then position; changed targets are labeled. No fuzzy
 matching transfers another variation's history. New replacement exercises may
 therefore have no prior history until actually logged under that name.
 
-`powerbuilding-v2` is a separate registered program. It applies the eight
-requested name mappings to 40 rows, retaining the original loading fields,
-week/day order and rest periods. Obsolete technique/substitution notes are
-removed from changed movements; superset pairings are retained. Standalone
-Pendlay Row, Incline DB Curl (21s), Dumbbell Shrug and Hyper / Hip Thrust remain.
+Both registered Powerbuilding entries now apply the requested replacements
+throughout all 11 weeks, including standalone Pendlay Row and the abbreviated
+Incline DB Curl (21s). There are 49 changed exercise rows. Loading fields,
+week/day order, rest periods and the 21-rep protocol are retained. Coaching
+notes and substitution lists also use the replacement names. The PDF source
+remains available in code as `powerbuildingSourceProgram`, not as a selectable
+unmodified program. Existing `powerbuilding` / `powerbuilding-v2` IDs stay stable.
+
+Saved active-plan snapshots and customized Powerbuilding weeks are corrected
+on load. After cloud hydration and sync subscription, an idempotent store action
+persists corrections to the existing workout document. Local hydration applies
+the same correction. Dates, workout IDs, loading and set comments are preserved.
+Completed history, completed scheduled snapshots, archived plans and unrelated
+programs are untouched. An unlogged in-progress exercise receives its replacement
+identity; an exercise with completed sets retains the movement actually logged.
+There is no new persisted key, schema version or Firestore path.
+
+Replacement correction verification: lint, production build and all 267 tests
+pass. Regression coverage scans both programs for old exercise references and
+checks saved-plan/local/cloud repair, sync after hydration, idempotence, explicit
+exercise IDs, completed-history protection, and preservation of dates and comments.
 
 The optional program-rest schedule uses offsets from each week's start:
 five-day full-body `[0,1,3,4,5]`, six-day upper/lower `[0,1,2,3,4,5]`,

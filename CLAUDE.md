@@ -11,7 +11,7 @@ slash commands; `docs/` holds load-on-demand depth.
 1RM records in Progress, percentage-based suggested weights, clearer previous
 workout targets/results, and a separate revised Powerbuilding block. Source:
 `claude/workout-reference-m4p8`. Workout persistence is v7 (`liftMaxes`); the
-original program and logged history keep their identities. Powerbuilding
+program IDs and logged history keep their identities. Powerbuilding
 scheduling can follow the program's rest days. See
 `docs/programs/workout-reference.md` for behavior and verification.
 
@@ -20,6 +20,12 @@ exercise on screen (top/back-off sets), preserving their stored IDs and order.
 Previous results sit beside each set; full history and coaching notes are under
 Details. Every set retains a comment/RIR editor, including completed sets.
 Cleared comments emit `null`. No new persisted slice or Firestore path.
+
+The exercise replacements now cover both Powerbuilding library entries and
+saved active plans (49 rows, including abbreviated names). The idempotent
+`applyPowerbuildingReplacements` action runs after authenticated cloud hydration
+and sync subscription; local hydration applies the same repair. Logged history
+and archived schedules retain their original movements. See the workout reference.
 
 **Current local feature work:** dated programs and the Home athlete assistant on
 `claude/athlete-assistant-k4m7`; see `docs/ATHLETE_ASSISTANT.md` and

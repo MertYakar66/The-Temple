@@ -50,6 +50,8 @@ import {
 } from '../utils/previousSession';
 import { getBlockProgram, LEGACY_PROGRAM_ID } from '../data/blockPrograms';
 import { getDateStamp, isDateStampInRange, parseDateStamp } from '../utils/date';
+import { replacePowerbuildingState } from '../utils/powerbuildingState';
+import { isPowerbuilding, replacePowerbuildingExercise } from '../data/powerbuildingReplacements';
 
 // Legacy block-customization keys were `"${block}-${week}"` (no program id).
 // The v3 migration namespaces them; any legacy-shaped key is remapped onto the
@@ -72,6 +74,7 @@ function normalizeLoadedCustomizations(raw: unknown): BlockCustomizations | unde
 }
 
 interface AppState {
+  applyPowerbuildingReplacements: () => void;
   // User
   user: UserProfile | null;
   setUser: (user: UserProfile) => void;
@@ -962,7 +965,9 @@ export const useStore = create<AppState>()(
       getBlockWeekDays: (programId, blockIdx, weekIdx) => {
         const key = `${programId}-${blockIdx}-${weekIdx}`;
         const overrides = get().blockCustomizations.weekOverrides[key];
-        if (overrides) return overrides;
+        if (overrides) return isPowerbuilding(programId)
+          ? overrides.map((day) => ({ ...day, exercises: day.exercises.map(replacePowerbuildingExercise) }))
+          : overrides;
         // Fall back to the default program
         const program = get().customPrograms.find((item) => item.id === programId) || getBlockProgram(programId);
         const block = program?.blocks[blockIdx];
@@ -1095,6 +1100,9 @@ export const useStore = create<AppState>()(
       },
 
       // Cloud sync
+      // Called after the cloud hydration and sync subscription, so saved plans
+      // receive the correction on other devices as well as in this browser.
+      applyPowerbuildingReplacements: () => set((state) => replacePowerbuildingState(state)),
       loadFromCloud: (data) => {
         set({
           liftMaxes: (data.liftMaxes as LiftMaxEntry[]) ?? [],
@@ -1184,12 +1192,12 @@ export const useStore = create<AppState>()(
       },
       merge: (persistedState, currentState) => {
         const persisted = persistedState as Partial<AppState> | undefined;
-        return {
+        return replacePowerbuildingState({
           ...currentState,
           ...persisted,
           // Always use latest exercises from code
           exercises: currentState.exercises,
-        };
+        });
       },
     }
   )

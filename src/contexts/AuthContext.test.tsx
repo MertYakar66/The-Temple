@@ -79,6 +79,8 @@ import { useStore } from '../store/useStore';
 import { useDietStore } from '../store/useDietStore';
 import { useCalendarStore } from '../store/useCalendarStore';
 import type { CalendarEvent } from '../types/calendar';
+import { powerbuildingSourceProgram } from '../data/powerbuildingProgram';
+import { buildTrainingPlan } from '../utils/training';
 
 // --- Helpers -------------------------------------------------------------
 
@@ -166,6 +168,26 @@ describe('AuthContext — cloud-sync race', () => {
 
     expect(cap.current?.loading).toBe(false);
     expect(cap.current?.currentUser).toBeNull();
+    expect(h.debouncedSaveWorkoutData).not.toHaveBeenCalled();
+  });
+
+  it('saves exercise corrections after cloud hydration and does not repeatedly sync corrected data', async () => {
+    const user = { uid: 'user-X' };
+    h.fakeAuth.currentUser = user;
+    const plan = buildTrainingPlan(powerbuildingSourceProgram,
+      { startDate: '2026-11-16', weekdays: [1, 2, 3, 4, 5, 6], useProgramRestDays: true },
+      (block, week) => powerbuildingSourceProgram.blocks[block].weeks[week].days);
+    h.loadWorkoutData.mockResolvedValue({ trainingPlans: [plan] });
+    renderProvider(); await fire(user);
+    expect(h.debouncedSaveWorkoutData).toHaveBeenCalledTimes(1);
+    const [uid, payload] = h.debouncedSaveWorkoutData.mock.calls[0];
+    expect(uid).toBe(user.uid);
+    expect(payload.trainingPlans[0].workouts[0].exercises[3].name).toBe('Hyper Extensions');
+    expect(payload.trainingPlans[0].workouts.map((workout: { id: string }) => workout.id)).toEqual(plan.workouts.map((workout) => workout.id));
+    cleanup();
+    h.loadWorkoutData.mockResolvedValue(payload);
+    h.debouncedSaveWorkoutData.mockClear();
+    renderProvider(); await fire(user);
     expect(h.debouncedSaveWorkoutData).not.toHaveBeenCalled();
   });
 

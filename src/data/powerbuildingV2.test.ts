@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest';
-import { powerbuildingProgram } from './powerbuildingProgram';
-import { powerbuildingReplacements, powerbuildingV2 } from './powerbuildingV2';
+import { powerbuildingProgram, powerbuildingSourceProgram } from './powerbuildingProgram';
+import { powerbuildingV2 } from './powerbuildingV2';
+import { powerbuildingReplacements } from './powerbuildingReplacements';
 
-it('changes exactly 40 rows while preserving every loading field and the original program', () => {
+it.each([powerbuildingProgram, powerbuildingV2])('replaces all 49 occurrences in $id, including abbreviated variants, without changing prescriptions', (program) => {
   let changed = 0;
-  powerbuildingProgram.blocks.forEach((block, b) => block.weeks.forEach((week, w) => week.days.forEach((day, d) => {
-    const next = powerbuildingV2.blocks[b].weeks[w].days[d];
+  powerbuildingSourceProgram.blocks.forEach((block, b) => block.weeks.forEach((week, w) => week.days.forEach((day, d) => {
+    const next = program.blocks[b].weeks[w].days[d];
     expect(next.dayName).toBe(day.dayName);
     expect(next.exercises).toHaveLength(day.exercises.length);
     day.exercises.forEach((row, e) => {
@@ -15,6 +16,7 @@ it('changes exactly 40 rows while preserving every loading field and the origina
       if (replacement.name !== row.name) changed++;
     });
   })));
-  expect(changed).toBe(40);
-  expect(powerbuildingProgram.blocks[0].weeks[0].days[0].exercises[3].name).toBe('Glute Ham Raise');
+  expect(changed).toBe(49);
+  expect(JSON.stringify(program)).not.toMatch(/Glute[ -]Ham Raise|Nordic Ham Curl|Good Morning|Helms Row|Pendlay Row|Incline (Dumbbell|DB) Curl|Single[ -]Arm Lat Pull\b|Incline Shrug/i);
+  expect(powerbuildingSourceProgram.blocks[0].weeks[0].days[0].exercises[3].name).toBe('Glute Ham Raise');
 });

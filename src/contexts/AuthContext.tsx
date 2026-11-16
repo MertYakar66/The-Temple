@@ -362,6 +362,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       // Subscribe AFTER hydration so the reset/load above never trips a sync
       // subscriber (no empty-state write).
       startSync(user.uid);
+      useStore.getState().applyPowerbuildingReplacements();
       setLoading(false);
     });
 
