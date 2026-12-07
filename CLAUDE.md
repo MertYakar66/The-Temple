@@ -7,6 +7,18 @@ slash commands; `docs/` holds load-on-demand depth.
 
 ## What this is
 
+**December 7, 2026 cardio + restart (local, not deployed):** on
+`claude/cardio-restart-w9t3`, the owner restarted PowerBuilding as W1D1 on Dec 7
+(through the existing Schedule program flow). Morning cardio is now its own lane:
+- `WorkoutSession.kind: 'cardio'`, never given a plan origin;
+- nullable cardio set metrics;
+- a `cardioPlan` slice, with the workout store at **v8**;
+- the `/cardio` editor and a Home card above the lifting briefing.
+
+Cloud sessions now sync lean exercise copies to stay under Firestore's 1 MiB doc
+limit, and `currentSession` optional keys are written as explicit nulls. See
+`docs/programs/cardio-tracker.md`.
+
 **November 16, 2026 workout update:** Hosting now includes the manual main-lift
 1RM records in Progress, percentage-based suggested weights, clearer previous
 workout targets/results, and a separate revised Powerbuilding block. Source:
