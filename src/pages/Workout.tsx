@@ -16,6 +16,9 @@ import { FinishWorkoutDialog } from '../components/workout/FinishWorkoutDialog';
 import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
 import { groupWorkoutExercises } from '../utils/workoutGroups';
 import { sessionWeekNumber } from '../utils/previousSession';
+import { CardioCard } from '../components/workout/CardioCard';
+import { isCardioRow, isCardioSession } from '../utils/cardio';
+import { useToday } from '../hooks/useToday';
 
 function ProgramAccordion({
   programName,
@@ -116,6 +119,7 @@ export function Workout() {
   const navigate = useNavigate();
   // Fixed bars float over the fields on iOS while the keyboard is up; hide them while typing.
   const typing = useKeyboardOpen();
+  const today = useToday();
   const currentSession = useStore((state) => state.currentSession);
   const routines = useStore((state) => state.routines);
   const user = useStore((state) => state.user);
@@ -128,6 +132,7 @@ export function Workout() {
   const updateSet = useStore((state) => state.updateSet);
   const removeSet = useStore((state) => state.removeSet);
   const toggleSetComplete = useStore((state) => state.toggleSetComplete);
+  const setCurrentSessionDate = useStore((state) => state.setCurrentSessionDate);
   const startWorkoutFromRoutine = useStore((state) => state.startWorkoutFromRoutine);
   const customPrograms = useStore((state) => state.customPrograms);
   const trainingPlans = useStore((state) => state.trainingPlans);
@@ -206,9 +211,11 @@ export function Workout() {
           </button>
         </div>
 
-        {/* Name input modal */}
+        {/* Morning cardio, then the evening lifting briefing */}
+        <div className="mb-5"><CardioCard /></div>
         <div className="mb-5"><DailyBriefing /></div>
         <button className="btn-secondary w-full mb-5 flex items-center justify-between" onClick={() => navigate('/programs')}><span>Programs · Create, edit & schedule</span><ChevronRight className="w-4 h-4" /></button>
+        {/* Name input modal */}
         {showNameInput && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
             <div className="bg-white dark:bg-gray-800 rounded-xl p-6 w-full max-w-sm">
@@ -350,6 +357,7 @@ export function Workout() {
   const expandedId = expandedExercise?.sessionId === currentSession.id ? expandedExercise.groupId
     : groups.find((group) => group.entries.some((entry) => entry.exercise.sets.some((set) => !set.completed)))?.id ?? groups[0]?.id;
   const weekNumber = sessionWeekNumber(currentSession, trainingPlans, (id) => customPrograms.find((program) => program.id === id) || getBlockProgram(id));
+  const cardioSession = isCardioSession(currentSession);
 
   return (
     <div className="px-3 sm:px-4 py-5 pb-40">
@@ -357,7 +365,13 @@ export function Workout() {
       <div className="flex items-center justify-between mb-4">
         <div>
           {weekNumber && currentSession.origin && <p className="text-[11px] uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">Week {weekNumber} · Day {currentSession.origin.dayIndex + 1}</p>}
+          {cardioSession && <p className="text-[11px] uppercase tracking-wider text-amber-700 dark:text-amber-400 mb-1">Morning cardio</p>}
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">{currentSession.name}</h1>
+          {/* Cardio can be logged later in the day (or another day) against the date it was done. */}
+          {cardioSession && <label className="mt-1 flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">Date
+            <input type="date" value={currentSession.date} max={today} onChange={(event) => setCurrentSessionDate(event.target.value)}
+              className="h-11 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-2 text-base text-gray-900 dark:text-white" />
+          </label>}
           {finishError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{finishError}</p>}
           <p className="text-sm text-gray-500 dark:text-gray-400">
             {totalCompletedSets}/{totalSets} sets completed
@@ -404,6 +418,8 @@ export function Workout() {
                   const completed = useStore.getState().currentSession?.exercises.find((exercise) => exercise.id === we.id)?.sets.find((set) => set.id === setId)?.completed;
                   if (!wasCompleted && completed) {
                     setFinishError('');
+                    // Cardio has no rest between sets; ordinary rows in a cardio session still rest.
+                    if (isCardioRow(we)) return;
                     setRestSeconds(we.restSeconds || 90);
                     setRestTimerKey((key) => key + 1);
                     setShowRestTimer(true);
@@ -441,6 +457,7 @@ export function Workout() {
         completed={getCompletedSetCount(currentSession.exercises)}
         total={getTotalSetCount(currentSession.exercises)}
         scheduled={!!currentSession.origin?.workoutId}
+        cardio={cardioSession}
         onClose={() => setShowFinish(false)}
         onSave={() => { endWorkout(); navigate('/'); }}
       />}

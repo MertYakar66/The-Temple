@@ -47,6 +47,8 @@ export interface Exercise {
   variations?: string[];
   imageUrl?: string;
   videoUrl?: string;
+  /** Library-only marker. Cardio rows are logged as timed sets with cardio metrics. */
+  category?: 'cardio';
 }
 
 export interface WorkoutSet {
@@ -58,6 +60,13 @@ export interface WorkoutSet {
   rir?: number | null; // Reps In Reserve (0-5); null clears
   rpe?: number; // Rate of Perceived Exertion (1-10)
   notes?: string | null; // null clears a per-set comment
+  // Cardio metrics (optional; null clears). Time is `durationSeconds`.
+  distanceKm?: number | null;
+  inclinePercent?: number | null;
+  speedKmh?: number | null;
+  level?: number | null;
+  avgHeartRate?: number | null;
+  calories?: number | null;
 }
 
 export interface ExerciseGoal {
@@ -99,6 +108,28 @@ export interface WorkoutSession {
   notes?: string;
   routineId?: string;
   completed: boolean;
+  /** 'cardio' for the morning cardio session; missing means a lifting session. */
+  kind?: 'cardio';
+}
+
+/** One exercise of the daily cardio plan, with its default targets. */
+export interface CardioTarget {
+  id: string;
+  exerciseId: string;
+  minutes: number;
+  distanceKm: number | null;
+  inclinePercent: number | null;
+  speedKmh: number | null;
+  level: number | null;
+}
+
+/** The owner's editable morning cardio plan (persisted slice, v8). */
+export interface CardioPlan {
+  enabled: boolean;
+  /** 0=Sun .. 6=Sat, like Routine.dayOfWeek. */
+  days: number[];
+  exercises: CardioTarget[];
+  updatedAt: string;
 }
 
 export interface RoutineExercise {

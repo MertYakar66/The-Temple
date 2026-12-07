@@ -16,6 +16,7 @@ import {
   Edit2,
   Check,
   X,
+  HeartPulse,
 } from 'lucide-react';
 import {
   LineChart,
@@ -36,6 +37,7 @@ import { getCompletedSetCount, getTotalVolume } from '../utils/workoutMetrics';
 import { kgToDisplay, displayToKg, getWeightUnit } from '../utils/weight';
 import type { WeightEntry } from '../types';
 import { LiftMaxPanel } from '../components/workout/LiftMaxPanel';
+import { cardioTotals, formatCardioTime, formatDistance, isCardioExercise, liftingSessions } from '../utils/cardio';
 
 type TimeRange = '7d' | '30d' | '90d' | 'all';
 type ProgressTab = 'workout' | 'nutrition' | 'body';
@@ -147,14 +149,19 @@ export function Progress() {
     [workoutSessions, rangeStart, today]
   );
 
+  // Workout stats count lifting only: morning cardio is its own lane and gets
+  // its own summary card, so it never inflates the workout count or volume.
+  const liftingInRange = useMemo(() => liftingSessions(filteredSessions), [filteredSessions]);
+  const cardioInRange = useMemo(() => cardioTotals(filteredSessions), [filteredSessions]);
+
   // Calculate workout stats
-  const totalWorkouts = filteredSessions.length;
-  const totalVolume = filteredSessions.reduce(
+  const totalWorkouts = liftingInRange.length;
+  const totalVolume = liftingInRange.reduce(
     (total, ws) => total + getTotalVolume(ws.exercises),
     0
   );
 
-  const totalSets = filteredSessions.reduce(
+  const totalSets = liftingInRange.reduce(
     (total, ws) => total + getCompletedSetCount(ws.exercises),
     0
   );
@@ -163,7 +170,7 @@ export function Progress() {
   // single pass, then O(1) lookup per day (was O(days × sessions) every render).
   const workoutFrequencyData = useMemo(() => {
     const countByDay = new Map<string, number>();
-    for (const ws of filteredSessions) {
+    for (const ws of liftingInRange) {
       countByDay.set(ws.date, (countByDay.get(ws.date) ?? 0) + 1);
     }
     const days = eachDayOfInterval({ start: rangeStart, end: today });
@@ -174,13 +181,14 @@ export function Progress() {
         workouts: countByDay.get(dayStr) ?? 0,
       };
     });
-  }, [filteredSessions, rangeStart, today]);
+  }, [liftingInRange, rangeStart, today]);
 
-  // Get unique exercises that have been logged
+  // Get unique exercises that have been logged. Cardio is excluded: the chart
+  // below plots max weight, and cardio is logged as time at weight 0.
   const loggedExerciseIds = new Set(
     workoutSessions.flatMap((ws) => ws.exercises.map((e) => e.exerciseId))
   );
-  const loggedExercises = exercises.filter((e) => loggedExerciseIds.has(e.id));
+  const loggedExercises = exercises.filter((e) => loggedExerciseIds.has(e.id) && !isCardioExercise(e));
 
   // Get exercise progress data (convert to display unit)
   const exerciseHistoryRaw = selectedExercise
@@ -363,8 +371,34 @@ export function Progress() {
             </div>
           </div>
 
-          {/* Workout frequency chart */}
-          {filteredSessions.length > 0 && (
+          {/* Cardio summary for the selected range (only when there is some) */}
+          {cardioInRange.sessions > 0 && (
+            <section className="card" aria-labelledby="progress-cardio-heading">
+              <div className="flex items-center gap-2 mb-3">
+                <HeartPulse className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <h2 id="progress-cardio-heading" className="font-semibold text-gray-900 dark:text-white">Cardio</h2>
+              </div>
+              <dl className="grid grid-cols-3 gap-2 text-center">
+                <div className="flex flex-col-reverse">
+                  <dt className="text-xs text-gray-500 dark:text-gray-400">Sessions</dt>
+                  <dd className="text-lg font-bold text-gray-900 dark:text-white">{cardioInRange.sessions}</dd>
+                </div>
+                <div className="flex flex-col-reverse">
+                  <dt className="text-xs text-gray-500 dark:text-gray-400">Time</dt>
+                  <dd className="text-lg font-bold text-gray-900 dark:text-white">{formatCardioTime(cardioInRange.seconds)}</dd>
+                </div>
+                <div className="flex flex-col-reverse">
+                  <dt className="text-xs text-gray-500 dark:text-gray-400">Distance</dt>
+                  <dd className="text-lg font-bold text-gray-900 dark:text-white">
+                    {cardioInRange.distanceKm > 0 ? formatDistance(cardioInRange.distanceKm, unitSystem) : '—'}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          )}
+
+          {/* Workout frequency chart (lifting sessions) */}
+          {liftingInRange.length > 0 && (
             <div className="card">
               <h2 className="font-semibold text-gray-900 dark:text-white mb-4">Workout Frequency</h2>
               <div className="h-48">

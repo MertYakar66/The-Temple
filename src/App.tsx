@@ -31,6 +31,7 @@ const Blocks = lazy(() => import('./pages/Blocks').then((m) => ({ default: m.Blo
 const Programs = lazy(() => import('./pages/Programs').then((m) => ({ default: m.Programs })));
 const ProgramEditor = lazy(() => import('./pages/ProgramEditor').then((m) => ({ default: m.ProgramEditor })));
 const ScheduledWorkout = lazy(() => import('./pages/ScheduledWorkout').then((m) => ({ default: m.ScheduledWorkout })));
+const CardioPlanEditor = lazy(() => import('./pages/CardioPlanEditor').then((m) => ({ default: m.CardioPlanEditor })));
 // Diet Module
 const Diet = lazy(() => import('./pages/Diet').then((m) => ({ default: m.Diet })));
 const DietLog = lazy(() => import('./pages/DietLog').then((m) => ({ default: m.DietLog })));
@@ -117,6 +118,7 @@ function AppRoutes() {
       <Route path="/routines" element={<Routines />} />
       <Route path="/programs/new" element={<ProgramEditor />} />
       <Route path="/programs/:id/edit" element={<ProgramEditor />} />
+      <Route path="/cardio" element={<CardioPlanEditor />} />
       <Route path="/training/:id" element={<ScheduledWorkout />} />
       <Route path="/routines/new" element={<RoutineEditor />} />
       <Route path="/routines/:id" element={<RoutineDetail />} />

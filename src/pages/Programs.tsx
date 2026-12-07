@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { CalendarDays, ChevronRight, Copy, Plus, Layers } from 'lucide-react';
+import { CalendarDays, ChevronRight, Copy, HeartPulse, Plus, Layers } from 'lucide-react';
 import { format } from 'date-fns';
 import { blockPrograms } from '../data/blockPrograms';
 import type { BlockProgram } from '../data/minMaxProgram';
@@ -9,6 +9,9 @@ import { useToday } from '../hooks/useToday';
 import { buildTrainingPlan, currentPlanWeek, plannedWorkoutStatus } from '../utils/training';
 import { getDateStamp, parseDateStamp } from '../utils/date';
 import { useDialog } from '../hooks/useDialog';
+import { effectiveCardioPlan } from '../utils/cardio';
+
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 export function Programs() {
   const customPrograms = useStore((state) => state.customPrograms);
@@ -48,6 +51,7 @@ export function Programs() {
           try { useStore.getState().archiveTrainingPlan(active.id); } catch (e) { setError((e as Error).message); }
         }}>Stop schedule</button></div>
     </section>}
+    <CardioPlanCard />
     <div className="flex gap-3 text-sm"><Link to="/routines" className="btn-secondary">My routines</Link><Link to="/templates" className="btn-secondary">Routine templates</Link></div>
     {!active && <div className="rounded-xl p-4 bg-primary-50 dark:bg-primary-900/20 text-sm text-primary-800 dark:text-primary-200">Choose a program and training days. Your next workout will greet you on Home. Finish it to log that day’s session; run iPhone sync to send its summary to Apple Calendar.</div>}
     <section className="space-y-3"><h2 className="font-semibold text-gray-900 dark:text-white">Your library</h2>
@@ -67,6 +71,32 @@ export function Programs() {
     </section>
     {scheduling && <ScheduleProgram key={scheduling.id} program={scheduling} onClose={() => setParams({})} />}
   </div>;
+}
+
+/** The morning cardio lane: never part of a training plan, edited at /cardio. */
+function CardioPlanCard() {
+  const plan = effectiveCardioPlan(useStore((state) => state.cardioPlan));
+  const exercises = useStore((state) => state.exercises);
+  const planned = [1, 2, 3, 4, 5, 6, 0].filter((day) => plan.days.includes(day));
+  const days = planned.length === 7 ? 'Every day' : planned.length ? planned.map((day) => WEEKDAY_NAMES[day]).join(', ') : 'No days chosen';
+
+  return <section className="card space-y-2" aria-labelledby="morning-cardio-title">
+    <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="rounded-xl bg-orange-50 dark:bg-orange-900/30 p-2.5 shrink-0"><HeartPulse className="w-5 h-5 text-orange-600 dark:text-orange-400" aria-hidden="true" /></div>
+        <div className="min-w-0">
+          <h2 id="morning-cardio-title" className="font-semibold text-gray-900 dark:text-white">Morning cardio</h2>
+          <p className="text-sm text-gray-600 dark:text-gray-300">{plan.enabled ? days : 'Off'}</p>
+        </div>
+      </div>
+      <Link to="/cardio" aria-label="Edit morning cardio" className="btn-secondary text-sm min-h-11 flex items-center shrink-0">Edit</Link>
+    </div>
+    {plan.exercises.length
+      ? <ul className="text-sm text-gray-600 dark:text-gray-300 space-y-0.5">{plan.exercises.map((target) => <li key={target.id} className="break-words">
+        {exercises.find((exercise) => exercise.id === target.exerciseId)?.name ?? 'Unknown exercise'} · {target.minutes} min
+      </li>)}</ul>
+      : <p className="text-sm text-gray-500 dark:text-gray-400">No exercises yet</p>}
+  </section>;
 }
 
 /**

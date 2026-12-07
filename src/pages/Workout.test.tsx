@@ -83,3 +83,75 @@ it('groups squat rows visually, keeps back-off edits on their source IDs, and pr
   expect(useStore.getState().currentSession!.exercises[1].sets[0].notes).toBeNull();
   expect(useStore.getState().workoutSessions[0].exercises[1].sets[1].notes).toBe('Back-off note');
 });
+
+// ── Morning cardio ─────────────────────────────────────────────────────────
+
+it('shows the morning cardio card on the start screen above the lifting briefing', () => {
+  render(<MemoryRouter><Workout /></MemoryRouter>);
+  const cardio = screen.getByRole('region', { name: 'Morning cardio' });
+  expect(within(cardio).getByRole('button', { name: 'Start cardio' })).toBeInTheDocument();
+  expect(cardio.compareDocumentPosition(screen.getByRole('button', { name: /Programs/ })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('logs a cardio session with minutes and distance, without a rest timer or a kg column', () => {
+  expect(useStore.getState().startCardioSession()).toBe(true);
+  render(<MemoryRouter><Workout /></MemoryRouter>);
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Morning cardio');
+  const walk = within(screen.getByRole('region', { name: 'Incline Treadmill Walk' }));
+  expect(walk.getByLabelText('Set 1 minutes')).toHaveValue(30);
+  expect(walk.queryByLabelText(/weight in/)).not.toBeInTheDocument();
+  fireEvent.change(walk.getByLabelText('Set 1 distance in km'), { target: { value: '3.1' } });
+  fireEvent.click(walk.getByRole('button', { name: 'Edit details for set 1' }));
+  expect(walk.getByLabelText('Set 1 incline percent')).toHaveValue(10);
+  fireEvent.change(walk.getByLabelText('Set 1 average heart rate in bpm'), { target: { value: '138' } });
+  fireEvent.click(walk.getByRole('button', { name: 'Complete set 1' }));
+  expect(useStore.getState().currentSession!.exercises[0].sets[0]).toMatchObject({ completed: true, durationSeconds: 1800, distanceKm: 3.1, inclinePercent: 10, speedKmh: 5, avgHeartRate: 138 });
+  expect(screen.queryByRole('button', { name: 'Pause rest timer' })).not.toBeInTheDocument();
+  expect(walk.getByLabelText('Set 1 minutes')).toBeDisabled();
+  // Cardio rows have no exercise goal; adding and removing sets works as for lifting.
+  fireEvent.click(walk.getByLabelText('Incline Treadmill Walk options'));
+  expect(walk.queryByRole('button', { name: /exercise goal/ })).not.toBeInTheDocument();
+  fireEvent.click(walk.getByRole('button', { name: 'Add set' }));
+  expect(walk.getByLabelText('Set 2 minutes')).toBeEnabled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Finish Workout' }));
+  const dialog = within(screen.getByRole('alertdialog'));
+  expect(dialog.getByText(/Save this cardio session to History\./)).toBeInTheDocument();
+  expect(dialog.queryByText(/scheduled session/)).not.toBeInTheDocument();
+});
+
+it('re-dates an open cardio session to an earlier day, never a future one', () => {
+  useStore.getState().startCardioSession();
+  render(<MemoryRouter><Workout /></MemoryRouter>);
+  const date = screen.getByLabelText('Date');
+  expect(date).toHaveValue('2026-10-04');
+  expect(date).toHaveAttribute('max', '2026-10-04');
+  fireEvent.change(date, { target: { value: '2026-10-03' } });
+  expect(useStore.getState().currentSession!.date).toBe('2026-10-03');
+  expect(date).toHaveValue('2026-10-03');
+  fireEvent.change(date, { target: { value: '2026-10-05' } });
+  expect(useStore.getState().currentSession!.date).toBe('2026-10-03');
+});
+
+it('shows the last cardio session per exercise, and keeps lifting rows (and their rest timer) unchanged in the same session', () => {
+  useStore.getState().startCardioSession('2026-10-03');
+  const old = structuredClone(useStore.getState().currentSession!);
+  old.completed = true;
+  old.exercises[0].sets[0] = { ...old.exercises[0].sets[0], completed: true, durationSeconds: 1500, distanceKm: 2.8, notes: 'Windy' };
+  useStore.setState({ currentSession: null, workoutSessions: [old] });
+  useStore.getState().startCardioSession();
+  useStore.getState().addExerciseToSession(defaultExercises[0]);
+  render(<MemoryRouter><Workout /></MemoryRouter>);
+  const walk = within(screen.getByRole('region', { name: 'Incline Treadmill Walk' }));
+  expect(walk.getByLabelText('Set 1 last time')).toHaveTextContent('25m · 2.8');
+  expect(walk.getByText('Set 1: 25 min · 2.8 km · 10% incline · 5 km/h')).toBeInTheDocument();
+  expect(walk.getByText('Target then: 1 × 30 min')).toBeInTheDocument();
+  expect(walk.queryByText(/1RM/)).not.toBeInTheDocument();
+
+  const lift = screen.getByRole('region', { name: defaultExercises[0].name });
+  fireEvent.click(within(lift).getByRole('button', { name: new RegExp(`^${defaultExercises[0].name}`) }));
+  expect(within(lift).getByLabelText('Set 1 weight in kg')).toBeInTheDocument();
+  fireEvent.change(within(lift).getAllByLabelText(/Set 1 (reps|seconds)/)[0], { target: { value: '5' } });
+  fireEvent.click(within(lift).getByRole('button', { name: 'Complete set 1' }));
+  expect(screen.getByRole('button', { name: 'Pause rest timer' })).toBeInTheDocument();
+});

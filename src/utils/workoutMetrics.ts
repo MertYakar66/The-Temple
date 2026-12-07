@@ -88,6 +88,56 @@ export const getExerciseSetHistory = (
   );
 };
 
+/** One session's worth of a cardio exercise: time and distance, never weight. */
+export interface CardioSessionEntry {
+  sessionId: string;
+  date: string; // 'YYYY-MM-DD'
+  name: string;
+  sets: WorkoutSet[]; // completed sets of this exercise, in logged order
+  seconds: number; // sum of durationSeconds over those sets
+  distanceKm: number; // sum of recorded distances (0 when none recorded)
+}
+
+/**
+ * Per-set history for a cardio exercise, most-recent-first. Unlike
+ * `getExerciseSetHistory`, a session is kept whenever it has a completed set
+ * of the exercise — cardio is logged at weight 0, so the weighted-only rule
+ * would hide every session. Rows from any session kind count (a treadmill
+ * warm-up logged in an evening lift is still treadmill history).
+ */
+export const getCardioSetHistory = (
+  sessions: WorkoutSession[],
+  exerciseId: string
+): CardioSessionEntry[] => {
+  const entries: CardioSessionEntry[] = [];
+
+  for (const session of sessions) {
+    const rows = session.exercises.filter((e) => e.exerciseId === exerciseId);
+    const completedSets = rows.flatMap((row) => row.sets.filter((set) => set.completed));
+    if (completedSets.length === 0) continue;
+
+    let seconds = 0;
+    let distanceKm = 0;
+    for (const set of completedSets) {
+      seconds += set.durationSeconds ?? 0;
+      distanceKm += set.distanceKm ?? 0;
+    }
+
+    entries.push({
+      sessionId: session.id,
+      date: session.date,
+      name: rows[0].exercise?.name ?? exerciseId,
+      sets: completedSets,
+      seconds,
+      distanceKm,
+    });
+  }
+
+  return entries.sort(
+    (a, b) => parseDateStamp(b.date).getTime() - parseDateStamp(a.date).getTime()
+  );
+};
+
 export const getSessionDurationMinutes = (session: WorkoutSession) => {
   if (!session.startTime || !session.endTime) {
     return null;

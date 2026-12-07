@@ -622,3 +622,87 @@ describe('AuthContext — data-loss hardening (auth-sync-integrity)', () => {
     }
   });
 });
+
+describe('AuthContext — morning cardio sync', () => {
+  const bike = { id: 'bike', exerciseId: 'stationary-bike', minutes: 45, distanceKm: null, inclinePercent: null, speedKmh: null, level: 8 };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    cap.current = null;
+    h.authCb.fn = null;
+    h.fakeAuth.currentUser = null;
+    h.loadWorkoutData.mockResolvedValue(null);
+    h.loadDietData.mockResolvedValue(null);
+    h.loadCalendarData.mockResolvedValue(null);
+    h.saveWorkoutData.mockResolvedValue(undefined);
+    h.saveDietData.mockResolvedValue(undefined);
+    h.saveCalendarData.mockResolvedValue(undefined);
+    useStore.getState().resetStore();
+    useDietStore.getState().resetStore();
+    useCalendarStore.getState().resetStore();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('a cardio plan change schedules one workout save that carries the plan', async () => {
+    const X = { uid: 'user-X' }; h.fakeAuth.currentUser = X;
+    renderProvider(); await fire(X);
+    h.debouncedSaveWorkoutData.mockClear();
+
+    act(() => useStore.getState().setCardioPlan({ enabled: true, days: [5, 1], exercises: [bike] }));
+    expect(h.debouncedSaveWorkoutData).toHaveBeenCalledTimes(1);
+    const [uid, payload] = h.debouncedSaveWorkoutData.mock.calls[0];
+    expect(uid).toBe('user-X');
+    expect(payload.cardioPlan).toEqual({ enabled: true, days: [1, 5], exercises: [bike], updatedAt: expect.any(String) });
+    expect(payload.cardioPlan).toEqual(useStore.getState().cardioPlan);
+
+    // A rejected plan changes nothing and writes nothing.
+    h.debouncedSaveWorkoutData.mockClear();
+    expect(() => useStore.getState().setCardioPlan({ enabled: true, days: [9], exercises: [bike] })).toThrow();
+    expect(h.debouncedSaveWorkoutData).not.toHaveBeenCalled();
+
+    // The logout flush carries the plan too (invariant #6).
+    await act(async () => { await cap.current?.logout(); });
+    expect(h.saveWorkoutData).toHaveBeenCalledWith('user-X', expect.objectContaining({ cardioPlan: payload.cardioPlan }));
+  });
+
+  it('rehydrating cardio data causes zero writes; a cardio set edit syncs a lean session', async () => {
+    // Build a realistic cloud document: a saved plan, a logged and an open cardio session.
+    const store = useStore.getState();
+    store.setCardioPlan({ enabled: true, days: [0, 1, 2, 3, 4, 5, 6], exercises: [bike] });
+    expect(store.startCardioSession()).toBe(true);
+    let row = useStore.getState().currentSession!.exercises[0];
+    store.updateSet(row.id, row.sets[0].id, { distanceKm: 15, avgHeartRate: 135 });
+    store.toggleSetComplete(row.id, row.sets[0].id);
+    store.endWorkout();
+    expect(store.startCardioSession()).toBe(true);
+    const cloud = JSON.parse(JSON.stringify(useStore.getState().getCloudSyncData()));
+    useStore.getState().resetStore();
+
+    const X = { uid: 'user-X' }; h.fakeAuth.currentUser = X;
+    h.loadWorkoutData.mockResolvedValue(cloud);
+    renderProvider(); await fire(X);
+    expect(h.debouncedSaveWorkoutData).not.toHaveBeenCalled();
+    expect(useStore.getState().cardioPlan).toEqual(cloud.cardioPlan);
+    expect(useStore.getState().workoutSessions[0].kind).toBe('cardio');
+    expect(useStore.getState().currentSession?.kind).toBe('cardio');
+
+    // A second hydration of what this client would write is still a no-op.
+    const again = JSON.parse(JSON.stringify(useStore.getState().getCloudSyncData()));
+    expect(again).toEqual(cloud);
+    cleanup();
+    h.loadWorkoutData.mockResolvedValue(again);
+    renderProvider(); await fire(X);
+    expect(h.debouncedSaveWorkoutData).not.toHaveBeenCalled();
+
+    row = useStore.getState().currentSession!.exercises[0];
+    act(() => useStore.getState().updateSet(row.id, row.sets[0].id, { distanceKm: 16 }));
+    expect(h.debouncedSaveWorkoutData).toHaveBeenCalledTimes(1);
+    const [, payload] = h.debouncedSaveWorkoutData.mock.calls[0];
+    expect(payload.currentSession.exercises[0].sets[0].distanceKm).toBe(16);
+    expect(payload.currentSession.exercises[0].exercise.instructions).toEqual([]);
+    expect(payload.cardioPlan).toEqual(cloud.cardioPlan);
+  });
+});

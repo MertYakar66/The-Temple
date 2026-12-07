@@ -37,6 +37,13 @@ describe('Siri nutrition targets', () => {
     expect(nutritionTargets({ dailyCalories: 2500, dailyProtein: 180 }, data, '2026-10-05')).toEqual({ calories: 2500, protein: 180 });
     expect(nutritionTargets(goals, { workoutSessions: [{ date: '2026-10-06', completed: true }] }, '2026-10-06').calories).toBe(2800);
   });
+  it('never makes a day a training day from morning cardio alone', () => {
+    const cardio = { date: '2026-10-06', completed: true, kind: 'cardio', exercises: [{ sets: [{ completed: true }] }] };
+    expect(nutritionTargets(goals, { workoutSessions: [cardio] }, '2026-10-06')).toEqual({ calories: 2500, protein: 180 });
+    // A cardio log never completes the planned lift, so the plan still makes today a training day.
+    expect(nutritionTargets(goals, { ...data, workoutSessions: [{ ...cardio, date: '2026-10-05' }] }, '2026-10-05').calories).toBe(2800);
+    expect(nutritionTargets(goals, { workoutSessions: [cardio, { date: '2026-10-06', completed: true }] }, '2026-10-06').calories).toBe(2800);
+  });
   it('does not count a workout completed on a different day as training today', () => {
     const early = { ...data, workoutSessions: [{ date: '2026-10-04', completed: true, origin: { workoutId: 'w' }, exercises: [{ sets: [{ completed: true }] }] }] };
     expect(nutritionTargets(goals, early, '2026-10-05').calories).toBe(2500);

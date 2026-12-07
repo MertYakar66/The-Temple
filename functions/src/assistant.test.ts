@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dateStamp, zonedInstant, workoutBriefing, workoutCalendar, foldIcs, type WorkoutData, type Plan } from './assistant';
+import { dateStamp, zonedInstant, workoutBriefing, workoutCalendar, isLiftingSession, foldIcs, type WorkoutData, type Plan } from './assistant';
 import { parseCalendarImport } from './calendarImport';
 import { agendaToday, type AgendaEvent } from './agenda';
 
@@ -38,6 +38,46 @@ describe('timezone and Siri workout projections', () => {
     expect(zonedInstant('2026-12-04', '18:00', 'America/New_York').toISOString()).toBe('2026-12-04T23:00:00.000Z');
     expect(zonedInstant('2026-10-04', '18:00', 'Asia/Kathmandu').toISOString()).toBe('2026-10-04T12:15:00.000Z');
     expect(() => zonedInstant('2026-03-08', '02:30', 'America/New_York')).toThrow();
+  });
+});
+describe('morning cardio is not the lifting workout', () => {
+  const tz = 'Europe/Istanbul';
+  const cardio = { date: '2026-10-04', name: 'Morning cardio', kind: 'cardio', completed: true, exercises: [{ exercise: { name: 'Incline Treadmill Walk' }, sets: [{ completed: true, durationSeconds: 1800 }] }] };
+  it('never completes a planned lift from a cardio session', () => {
+    const sessions = [cardio];
+    const result = workoutBriefing({ ...data, workoutSessions: sessions }, tz, now);
+    expect(result.status).toBe('planned'); expect(result.text).toContain('Leg Day, week 1'); expect(result.text).not.toContain('completed');
+    expect(workoutCalendar({ ...data, workoutSessions: sessions }, tz, now)).not.toContain('Completed: ');
+  });
+  it('treats a cardio marker on a session with a plan origin as a stale merge: it is the lift', () => {
+    // Cardio never has an origin; a cached pre-cardio client can leave kind: 'cardio' on its lift.
+    const sessions = [{ ...cardio, name: 'Leg Day', origin: { workoutId: 'leg-1' } }];
+    expect(isLiftingSession(sessions[0])).toBe(true);
+    expect(workoutBriefing({ ...data, workoutSessions: sessions }, tz, now).status).toBe('completed');
+  });
+  it('says the lifting is done, not all training, while cardio is still open', () => {
+    const lift = { date: '2026-10-04', name: 'Leg Day', completed: true, origin: { workoutId: 'leg-1' }, exercises: [{ exercise: { name: 'Squat' }, sets: [{ completed: true, reps: 5 }] }] };
+    const result = workoutBriefing({ ...data, workoutSessions: [lift], currentSession: { ...cardio, completed: false } }, tz, now);
+    expect(result.text).toContain('Morning cardio is in progress');
+    expect(result.text).toContain('Your lifting is done for today.');
+    expect(result.text).not.toContain('Your training is complete');
+    expect(result.url).toBe('https://thetemple.web.app/workout');
+  });
+  it('mentions an open cardio session but still reports the lifting plan', () => {
+    const result = workoutBriefing({ ...data, currentSession: { ...cardio, completed: false } }, tz, now);
+    expect(result.status).toBe('planned');
+    expect(result.text).toContain('Morning cardio is in progress; open TheTemple to resume it.');
+    expect(result.text).toContain('We have Leg Day, week 1 of My program');
+    expect(result.url).toContain('/training/leg-1');
+    const lifting = workoutBriefing({ ...data, currentSession: { date: '2026-10-04', name: 'Leg Day', completed: false } }, tz, now);
+    expect(lifting.status).toBe('in_progress');
+  });
+  it('does not mark a routine done from a cardio session', () => {
+    const routines = [{ id: 'r', name: 'Push Day', dayOfWeek: [0] }];
+    expect(workoutBriefing({ routines, workoutSessions: [cardio] }, tz, now).text).toContain('We have Push Day.');
+    expect(workoutBriefing({ routines, workoutSessions: [{ ...cardio, kind: undefined, routineId: 'r' }] }, tz, now).text).toContain('You have completed Push Day.');
+    // A routine id means a lift: a stale cardio marker from an old-client merge does not hide it.
+    expect(workoutBriefing({ routines, workoutSessions: [{ ...cardio, routineId: 'r' }] }, tz, now).text).toContain('You have completed Push Day.');
   });
 });
 describe('iCalendar subscription', () => {

@@ -256,7 +256,8 @@ export function currentPlanWeek(plan: TrainingPlan, today: string) {
 /** Past targets reflect training actually logged; today/future include the plan. */
 export function trainingDates(plans: TrainingPlan[], sessions: WorkoutSession[], today: string): Set<string> {
   return new Set([
-    ...sessions.filter((session) => session.completed).map((session) => session.date),
+    // Cardio never makes a day a (lifting) training day for nutrition targets.
+    ...sessions.filter((session) => session.completed && session.kind !== 'cardio').map((session) => session.date),
     ...plans.filter((plan) => !plan.archivedAt).flatMap((plan) => plan.workouts
       .filter((workout) => !workout.skipped && workout.date >= today && !completedScheduledSession(sessions, workout.id))
       .map((workout) => workout.date)),

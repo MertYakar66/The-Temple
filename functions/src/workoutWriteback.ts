@@ -1,9 +1,12 @@
-import { dateStamp, type WorkoutData } from './assistant';
+import { dateStamp, isLiftingSession, type WorkoutData } from './assistant';
 import type { ImportedEvent } from './calendarImport';
 
-/** A response for the on-device Shortcut, not proof that Apple accepted an edit. */
+/**
+ * A response for the on-device Shortcut, not proof that Apple accepted an edit.
+ * The iPhone "Workout" event is the evening lift, so morning cardio is never written back.
+ */
 export function workoutWritebacks(data: WorkoutData, events: ImportedEvent[], timezone: string) {
-  const sessions = (data.workoutSessions ?? []).filter((s) => s.completed && s.exercises?.some((e) => e.sets?.some((set) => set.completed)));
+  const sessions = (data.workoutSessions ?? []).filter((s) => isLiftingSession(s) && s.completed && s.exercises?.some((e) => e.sets?.some((set) => set.completed)));
   const days = [...new Set(sessions.map((s) => s.date))];
   return days.flatMap((day) => {
     const matches = events.filter((e) => !e.isDeleted && e.title.trim().toLowerCase() === 'workout' && dateStamp(new Date(e.startDate), timezone) === day);

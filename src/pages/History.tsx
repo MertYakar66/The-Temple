@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronUp,
   Trash2,
+  HeartPulse,
 } from 'lucide-react';
 import {
   format,
@@ -42,6 +43,7 @@ import {
 import { kgToDisplay, getWeightUnit } from '../utils/weight';
 import { getDateStamp, parseDateStamp } from '../utils/date';
 import { useTrainingDays } from '../hooks/useTrainingDays';
+import { cardioTotals, formatCardioSet, formatCardioTime, formatDistance, isCardioRow, isCardioSession } from '../utils/cardio';
 
 // Known display labels for the canonical mealTypes. Custom mealType strings
 // (anything not listed here) are humanized at render time via humanizeMealType.
@@ -590,8 +592,16 @@ function WorkoutCard({
 
   const totalSets = getCompletedSetCount(workout.exercises);
   const totalVolume = getTotalVolume(workout.exercises);
-  const duration = getSessionDurationMinutes(workout);
   const weightUnit = getWeightUnit(unitSystem);
+  // Cardio sessions report time and distance instead of lifted volume. Their
+  // wall-clock duration is hidden: a session logged afterwards (backdated to
+  // this morning) would show minutes of typing, not the cardio time.
+  const cardio = isCardioSession(workout);
+  const duration = cardio ? null : getSessionDurationMinutes(workout);
+  const cardioWork = cardio ? cardioTotals([workout]) : null;
+  const cardioSummary = cardioWork
+    ? [formatCardioTime(cardioWork.seconds), ...(cardioWork.distanceKm > 0 ? [formatDistance(cardioWork.distanceKm, unitSystem)] : [])].join(' · ')
+    : null;
 
   // Find the routine if this workout was based on one
   const routine = workout.routineId ? routines.find(r => r.id === workout.routineId) : null;
@@ -645,7 +655,15 @@ function WorkoutCard({
           className="flex-1 min-w-0 text-left"
         >
           <div className="mb-2">
-            <h3 className="font-semibold text-gray-900 dark:text-white">{workout.name}</h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold text-gray-900 dark:text-white">{workout.name}</h3>
+              {cardio && (
+                <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300">
+                  <HeartPulse className="w-3 h-3" aria-hidden="true" />
+                  Cardio
+                </span>
+              )}
+            </div>
             <p className="text-sm text-gray-500 dark:text-gray-400">{workout.date}</p>
             {routine && (
               <p className="text-xs text-primary-600 dark:text-primary-400 mt-1">
@@ -654,10 +672,14 @@ function WorkoutCard({
             )}
           </div>
 
-          <div className="flex gap-4 text-sm text-gray-600 dark:text-gray-300">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600 dark:text-gray-300">
             <span>{workout.exercises.length} exercises</span>
             <span>{totalSets} sets</span>
-            <span>{Math.round(kgToDisplay(totalVolume, unitSystem)).toLocaleString()} {weightUnit}</span>
+            {cardioSummary !== null ? (
+              <span>{cardioSummary}</span>
+            ) : (
+              <span>{Math.round(kgToDisplay(totalVolume, unitSystem)).toLocaleString()} {weightUnit}</span>
+            )}
           </div>
 
           {/* Planned vs Actual comparison */}
@@ -769,7 +791,9 @@ function WorkoutCard({
                           : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
                       }`}
                     >
-                      {Math.round(kgToDisplay(set.weight, unitSystem) * 10) / 10}{weightUnit} × {set.durationSeconds !== undefined ? `${set.durationSeconds}s` : set.reps}
+                      {isCardioRow(ex)
+                        ? formatCardioSet(set, unitSystem)
+                        : <>{Math.round(kgToDisplay(set.weight, unitSystem) * 10) / 10}{weightUnit} × {set.durationSeconds !== undefined ? `${set.durationSeconds}s` : set.reps}</>}
                       {set.rir != null && (
                         <span className="ml-1 opacity-70">· {set.rir} RIR</span>
                       )}

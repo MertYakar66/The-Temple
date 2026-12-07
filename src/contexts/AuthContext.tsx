@@ -210,6 +210,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         state.completedBlockDays === prevState.completedBlockDays
         && state.customPrograms === prevState.customPrograms
         && state.trainingPlans === prevState.trainingPlans
+        && state.cardioPlan === prevState.cardioPlan
       ) return;
       debouncedSaveWorkoutData(uid, state.getCloudSyncData());
     });

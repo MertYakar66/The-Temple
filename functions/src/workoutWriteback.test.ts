@@ -31,6 +31,16 @@ describe('existing Apple Workout occurrence summaries', () => {
     expect(workoutWritebacks({ workoutSessions: [{ ...session, completed: false }] }, imported(), timezone)).toEqual([]);
     expect(workoutWritebacks({ workoutSessions: [{ ...session, exercises: [] }] }, imported(), timezone)).toEqual([]);
   });
+  it('ignores morning cardio: the iPhone Workout event is the evening lift', () => {
+    const cardio = { date: '2026-10-05', completed: true, name: 'Morning cardio', kind: 'cardio', exercises: [
+      { exercise: { name: 'Incline Treadmill Walk' }, sets: [{ completed: true, reps: 0, durationSeconds: 1800 }] },
+    ] };
+    expect(workoutWritebacks({ workoutSessions: [cardio] }, imported(), timezone)).toEqual([]);
+    const [update] = workoutWritebacks({ workoutSessions: [cardio, session] }, imported(), timezone);
+    expect(update.notesBlock).toContain('Back Squat: 2 × 5');
+    expect(update.notesBlock).not.toContain('Morning cardio');
+    expect(update.notesBlock).not.toContain('Treadmill');
+  });
   it('returns a stable replaceable block and excludes tomorrow', () => {
     const events = imported([event, { ...event, startDate: '2026-10-06T20:00:00+03:00', endDate: '2026-10-06T21:00:00+03:00' }]);
     const result = workoutWritebacks({ workoutSessions: [session] }, events, timezone);

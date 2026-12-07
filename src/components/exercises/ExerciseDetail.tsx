@@ -10,11 +10,12 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { format } from 'date-fns';
-import type { Exercise, WorkoutSet } from '../../types';
+import type { Exercise, UnitSystem, WorkoutSet } from '../../types';
 import { useStore } from '../../store/useStore';
 import { kgToDisplay, getWeightUnit } from '../../utils/weight';
 import { parseDateStamp } from '../../utils/date';
-import { getExerciseSetHistory } from '../../utils/workoutMetrics';
+import { getCardioSetHistory, getExerciseSetHistory, type CardioSessionEntry } from '../../utils/workoutMetrics';
+import { formatCardioSet, formatCardioTime, formatDistance, isCardioExercise } from '../../utils/cardio';
 
 interface ExerciseDetailProps {
   exercise: Exercise;
@@ -32,16 +33,27 @@ export function ExerciseDetail({ exercise, onBack }: ExerciseDetailProps) {
   const unitSystem = user?.unitSystem || 'metric';
   const weightUnit = getWeightUnit(unitSystem);
 
+  // Cardio is logged as time (and distance) at weight 0: it gets its own
+  // history so sessions are not dropped, and no weight/volume/PR stats.
+  const cardio = isCardioExercise(exercise);
   const history = useMemo(
-    () => getExerciseSetHistory(workoutSessions, exercise.id),
-    [workoutSessions, exercise.id]
+    () => cardio ? [] : getExerciseSetHistory(workoutSessions, exercise.id),
+    [workoutSessions, exercise.id, cardio]
   );
-  const prs = personalRecords.filter((pr) => pr.exerciseId === exercise.id);
+  const cardioHistory = useMemo(
+    () => cardio ? getCardioSetHistory(workoutSessions, exercise.id) : [],
+    [workoutSessions, exercise.id, cardio]
+  );
+  const prs = cardio ? [] : personalRecords.filter((pr) => pr.exerciseId === exercise.id);
 
   const [showAllSessions, setShowAllSessions] = useState(false);
   const visibleHistory = showAllSessions
     ? history
     : history.slice(0, DEFAULT_VISIBLE_SESSIONS);
+  const visibleCardioHistory = showAllSessions
+    ? cardioHistory
+    : cardioHistory.slice(0, DEFAULT_VISIBLE_SESSIONS);
+  const sessionCount = cardio ? cardioHistory.length : history.length;
 
   // Display helpers — weight is stored in kg; always convert for display.
   const fmtWeight = (kg: number) =>
@@ -107,14 +119,17 @@ export function ExerciseDetail({ exercise, onBack }: ExerciseDetailProps) {
             <h2 className="font-semibold text-gray-900 dark:text-white">Training History</h2>
           </div>
 
-          {history.length === 0 ? (
+          {sessionCount === 0 ? (
             <p className="text-gray-500 dark:text-gray-400 text-sm">
               No logged sets yet. Completed sets from your workouts will show up here.
             </p>
           ) : (
             <>
               <div className="space-y-4">
-                {visibleHistory.map((entry) => {
+                {cardio && visibleCardioHistory.map((entry) => (
+                  <CardioHistoryEntry key={entry.sessionId} entry={entry} unitSystem={unitSystem} />
+                ))}
+                {!cardio && visibleHistory.map((entry) => {
                   const notedSets = entry.sets.filter((s) => s.notes);
                   return (
                     <div
@@ -166,7 +181,7 @@ export function ExerciseDetail({ exercise, onBack }: ExerciseDetailProps) {
                 })}
               </div>
 
-              {history.length > DEFAULT_VISIBLE_SESSIONS && (
+              {sessionCount > DEFAULT_VISIBLE_SESSIONS && (
                 <button
                   onClick={() => setShowAllSessions((v) => !v)}
                   className="mt-3 flex items-center gap-1 text-sm font-medium text-primary-600 dark:text-primary-400 hover:underline"
@@ -179,7 +194,7 @@ export function ExerciseDetail({ exercise, onBack }: ExerciseDetailProps) {
                   ) : (
                     <>
                       <ChevronDown className="w-4 h-4" />
-                      Show all {history.length} sessions
+                      Show all {sessionCount} sessions
                     </>
                   )}
                 </button>
@@ -268,6 +283,46 @@ export function ExerciseDetail({ exercise, onBack }: ExerciseDetailProps) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** One cardio session of this exercise: total time/distance, then each set. */
+function CardioHistoryEntry({ entry, unitSystem }: { entry: CardioSessionEntry; unitSystem: UnitSystem }) {
+  const notedSets = entry.sets.filter((s) => s.notes);
+  return (
+    <div className="pb-4 border-b border-gray-100 dark:border-gray-700 last:border-0 last:pb-0">
+      <div className="flex items-baseline justify-between gap-2 mb-2">
+        <span className="text-sm font-medium text-gray-900 dark:text-white">
+          {format(parseDateStamp(entry.date), 'MMM d')}
+        </span>
+        <span className="text-xs text-gray-500 dark:text-gray-400 text-right">
+          {formatCardioTime(entry.seconds)}
+          {entry.distanceKm > 0 && <> · {formatDistance(entry.distanceKm, unitSystem)}</>}
+        </span>
+      </div>
+
+      {/* Per-set chips: time, distance and the recorded machine settings */}
+      <div className="flex flex-wrap gap-1.5">
+        {entry.sets.map((set) => (
+          <span
+            key={set.id}
+            className="px-2 py-0.5 rounded text-xs bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300"
+          >
+            {formatCardioSet(set, unitSystem)}
+          </span>
+        ))}
+      </div>
+
+      {notedSets.length > 0 && (
+        <div className="mt-1.5 space-y-0.5">
+          {notedSets.map((set) => (
+            <p key={`${set.id}-note`} className="text-xs text-gray-400 dark:text-gray-500">
+              {formatCardioTime(set.durationSeconds ?? 0)}: {set.notes}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

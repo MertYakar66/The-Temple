@@ -1,4 +1,4 @@
-import { dateStamp, isCompleted, type WorkoutData } from './assistant';
+import { dateStamp, isCompleted, isLiftingSession, type WorkoutData } from './assistant';
 import type { ImportSnapshot } from './calendarImport';
 
 export function freshIphoneSnapshot(snapshot: Partial<ImportSnapshot>, now: Date): boolean {
@@ -18,8 +18,9 @@ export function withIphoneWorkoutTime(data: WorkoutData, snapshot: Partial<Impor
   return { ...data, trainingPlans: data.trainingPlans?.map((p) => ({ ...p, workouts: p.workouts.map((w) => w === planned[0] ? { ...w, time } : w) })) };
 }
 
+/** Training-day targets follow the lifting lane only, like the app's `trainingDates`; cardio never counts. */
 export function nutritionTargets(goals: Record<string, unknown>, workout: WorkoutData, today: string) {
-  const training = (workout.workoutSessions ?? []).some((s) => s.completed && s.date === today) ||
+  const training = (workout.workoutSessions ?? []).some((s) => isLiftingSession(s) && s.completed && s.date === today) ||
     (workout.trainingPlans ?? []).some((p) => !p.archivedAt && p.workouts.some((w) => !w.skipped && w.date === today && !isCompleted(workout, w.id)));
   const number = (key: string) => typeof goals[key] === 'number' && Number.isFinite(goals[key]) ? goals[key] as number : 0;
   return {

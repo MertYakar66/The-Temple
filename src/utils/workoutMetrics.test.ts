@@ -5,6 +5,7 @@ import {
   getTotalVolume,
   getSessionDurationMinutes,
   getExerciseSetHistory,
+  getCardioSetHistory,
 } from './workoutMetrics';
 import type { WorkoutExercise, WorkoutSession, WorkoutSet } from '../types';
 
@@ -220,5 +221,46 @@ describe('getExerciseSetHistory', () => {
 
   it('returns [] for no sessions', () => {
     expect(getExerciseSetHistory([], 'bench')).toEqual([]);
+  });
+});
+
+describe('getCardioSetHistory', () => {
+  const walk = (id: string, date: string, sets: WorkoutSet[], kind?: 'cardio'): WorkoutSession => ({
+    ...sessionOf(id, date, 'incline-treadmill-walk', sets, 'Incline Treadmill Walk'),
+    ...(kind ? { kind } : {}),
+  });
+
+  it('keeps weight-0 timed sessions that the weighted history would drop', () => {
+    const sessions = [walk('a', '2026-12-07', [setOf(0, 0, true, { durationSeconds: 1800, distanceKm: 3.2 })], 'cardio')];
+    expect(getExerciseSetHistory(sessions, 'incline-treadmill-walk')).toEqual([]);
+    const [entry] = getCardioSetHistory(sessions, 'incline-treadmill-walk');
+    expect(entry).toMatchObject({ sessionId: 'a', date: '2026-12-07', name: 'Incline Treadmill Walk', seconds: 1800, distanceKm: 3.2 });
+    expect(entry.sets).toHaveLength(1);
+  });
+
+  it('sums completed sets only, treats a missing distance as 0, and sorts newest first', () => {
+    const sessions = [
+      walk('old', '2026-12-01', [setOf(0, 0, true, { durationSeconds: 600 })], 'cardio'),
+      walk('new', '2026-12-07', [
+        setOf(0, 0, true, { durationSeconds: 900, distanceKm: 1.5 }),
+        setOf(0, 0, true, { durationSeconds: 900, distanceKm: null }),
+        setOf(0, 0, false, { durationSeconds: 900, distanceKm: 9 }),
+      ], 'cardio'),
+    ];
+    const history = getCardioSetHistory(sessions, 'incline-treadmill-walk');
+    expect(history.map((e) => e.sessionId)).toEqual(['new', 'old']);
+    expect(history[0]).toMatchObject({ seconds: 1800, distanceKm: 1.5 });
+    expect(history[0].sets).toHaveLength(2);
+    expect(history[1]).toMatchObject({ seconds: 600, distanceKm: 0 });
+  });
+
+  it('includes a cardio row logged inside a lifting session and skips sessions with nothing completed', () => {
+    const sessions = [
+      walk('lift', '2026-12-05', [setOf(0, 0, true, { durationSeconds: 300 })]),
+      walk('todo', '2026-12-06', [setOf(0, 0, false, { durationSeconds: 1800 })], 'cardio'),
+    ];
+    expect(getCardioSetHistory(sessions, 'incline-treadmill-walk').map((e) => e.sessionId)).toEqual(['lift']);
+    expect(getCardioSetHistory(sessions, 'treadmill-run')).toEqual([]);
+    expect(getCardioSetHistory([], 'incline-treadmill-walk')).toEqual([]);
   });
 });

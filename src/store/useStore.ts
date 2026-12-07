@@ -1,6 +1,6 @@
 /**
  * useStore — workout/weight/PR/blocks Zustand store. The largest store
- * Persisted at `version: 7` under `workout-tracker-storage`.
+ * Persisted at `version: 8` under `workout-tracker-storage` (v8 adds `cardioPlan`).
  *
  * Cloud sync ships a LEAN projection: `getCloudSyncData()` strips the
  * static `exercises` array down to `{id, name}` (the full data is bundled
@@ -33,6 +33,7 @@ import type {
   BlockCustomizations,
   CustomBlockExercise,
   CustomBlockDay,
+  CardioPlan,
 } from '../types';
 import { defaultExercises } from '../data/exercises';
 import { defaultRoutines } from '../data/defaultRoutines';
@@ -52,6 +53,23 @@ import { getBlockProgram, LEGACY_PROGRAM_ID } from '../data/blockPrograms';
 import { getDateStamp, isDateStampInRange, parseDateStamp } from '../utils/date';
 import { replacePowerbuildingState } from '../utils/powerbuildingState';
 import { isPowerbuilding, replacePowerbuildingExercise } from '../data/powerbuildingReplacements';
+import {
+  buildCardioSession,
+  CARDIO_METRICS,
+  cardioRoutineTarget,
+  cloudCurrentSession,
+  currentSessionFromCloud,
+  cardioSetFromTarget,
+  cardioSettingsOf,
+  effectiveCardioPlan,
+  isCardioExercise,
+  isCardioRow,
+  isCardioSession,
+  leanSession,
+  normalizeCardioPlan,
+  validateCardioPlan,
+  validCardioValue,
+} from '../utils/cardio';
 
 // Legacy block-customization keys were `"${block}-${week}"` (no program id).
 // The v3 migration namespaces them; any legacy-shaped key is remapped onto the
@@ -97,6 +115,16 @@ interface AppState {
   updateSet: (workoutExerciseId: string, setId: string, updates: Partial<WorkoutSet>) => void;
   removeSet: (workoutExerciseId: string, setId: string) => void;
   toggleSetComplete: (workoutExerciseId: string, setId: string) => void;
+
+  // Morning cardio (its own lane; never linked to a training plan)
+  /** null = never configured; the UI then uses DEFAULT_CARDIO_PLAN. */
+  cardioPlan: CardioPlan | null;
+  /** Validates and saves the plan; throws with a user-facing message. */
+  setCardioPlan: (plan: Omit<CardioPlan, 'updatedAt'>) => void;
+  /** Starts a cardio session from the plan for today or an earlier date. False if a session is open. */
+  startCardioSession: (date?: string) => boolean;
+  /** Re-dates the open cardio session (today or earlier) — e.g. logging this morning's cardio tonight. */
+  setCurrentSessionDate: (date: string) => void;
 
   // Routines
   routines: Routine[];
@@ -269,7 +297,8 @@ export const useStore = create<AppState>()(
         // Check for PRs
         session.exercises.forEach((we) => {
           we.sets.forEach((s) => {
-            if (s.completed && s.weight > 0 && s.durationSeconds === undefined) {
+            // Timed and cardio work never becomes a weight × reps PR.
+            if (s.completed && s.weight > 0 && s.durationSeconds === undefined && we.trackingType !== 'duration' && !isCardioRow(we)) {
               get().checkAndUpdatePR(
                 we.exerciseId,
                 we.exercise.name,
@@ -302,24 +331,32 @@ export const useStore = create<AppState>()(
           const occurrence = state.currentSession.exercises.filter((we) => we.exerciseId === exercise.id).length;
           const source = previous ? previous.instances[Math.min(occurrence, previous.instances.length - 1)] : undefined;
           const lastSets = source ? completedSets(source) : [];
+          const cardio = isCardioExercise(exercise);
+          // Cardio with no history starts from its plan target (or 30 min).
+          const planTarget = cardio ? effectiveCardioPlan(state.cardioPlan).exercises.find((target) => target.exerciseId === exercise.id) : undefined;
           const suggestedSets: WorkoutSet[] = lastSets.length
             ? lastSets.map((s) => ({
                 id: uuidv4(),
                 reps: s.reps,
                 weight: s.weight,
                 ...(s.durationSeconds !== undefined ? { durationSeconds: s.durationSeconds } : {}),
+                // Machine settings carry over; results (distance, HR, calories) are today's to enter.
+                ...(cardio ? cardioSettingsOf(s) : {}),
                 completed: false,
               }))
-            : Array.from({ length: 3 }, () => ({ id: uuidv4(), reps: 10, weight: 0, completed: false }));
+            : cardio
+              ? [cardioSetFromTarget(planTarget ?? { minutes: 30 })]
+              : Array.from({ length: 3 }, () => ({ id: uuidv4(), reps: 10, weight: 0, completed: false }));
 
           const workoutExercise: WorkoutExercise = {
             id: uuidv4(),
             exerciseId: exercise.id,
             exercise,
-            // A timed hold last time is logged in seconds again.
-            ...(lastSets.length && source?.trackingType ? { trackingType: source.trackingType } : {}),
+            // A timed hold last time is logged in seconds again; cardio is always timed.
+            ...(cardio ? { trackingType: 'duration' as const } : lastSets.length && source?.trackingType ? { trackingType: source.trackingType } : {}),
             sets: suggestedSets,
-            restSeconds: 90,
+            restSeconds: cardio ? 0 : 90,
+            ...(planTarget ? { routineTarget: cardioRoutineTarget(planTarget) } : {}),
           };
 
           return {
@@ -364,6 +401,7 @@ export const useStore = create<AppState>()(
                       id: uuidv4(),
                       reps: we.trackingType === 'duration' ? 0 : lastSet?.reps ?? 10,
                       ...(we.trackingType === 'duration' ? { durationSeconds: lastSet?.durationSeconds ?? 0 } : {}),
+                      ...(isCardioRow(we) && lastSet ? cardioSettingsOf(lastSet) : {}),
                       weight: lastSet?.weight || 0,
                       completed: false,
                     },
@@ -375,8 +413,11 @@ export const useStore = create<AppState>()(
         });
       },
 
-      updateSet: (workoutExerciseId, setId, updates) => {
-        if (updates.durationSeconds !== undefined && (!Number.isFinite(updates.durationSeconds) || updates.durationSeconds < 0)) return;
+      updateSet: (workoutExerciseId, setId, rawUpdates) => {
+        // Firestore rejects undefined (invariants #1/#10): clearing a field must send null.
+        const updates = Object.fromEntries(Object.entries(rawUpdates).filter(([, value]) => value !== undefined)) as Partial<WorkoutSet>;
+        if (CARDIO_METRICS.some((field) => field in updates && !validCardioValue(field, updates[field]))) return;
+        if (updates.durationSeconds !== undefined && (!Number.isFinite(updates.durationSeconds) || updates.durationSeconds < 0 || updates.durationSeconds > 36000)) return;
         if ((updates.weight !== undefined && (!Number.isFinite(updates.weight) || updates.weight < 0)) ||
           (updates.reps !== undefined && (!Number.isInteger(updates.reps) || updates.reps < 0)) ||
           // RIR in half steps: programs prescribe e.g. RIR 2.5 (RPE 7.5).
@@ -431,14 +472,39 @@ export const useStore = create<AppState>()(
                 if (we.id !== workoutExerciseId) return we;
                 return {
                   ...we,
+                  // Cardio rows are timed whatever their trackingType: the cardio logger has no reps field.
                   sets: we.sets.map((s) =>
-                    s.id === setId && (s.completed || ((we.trackingType === 'duration' ? (s.durationSeconds ?? 0) > 0 : s.reps > 0 && Number.isInteger(s.reps)) && Number.isFinite(s.weight) && s.weight >= 0)) ? { ...s, completed: !s.completed } : s
+                    s.id === setId && (s.completed || (((we.trackingType === 'duration' || isCardioRow(we)) ? (s.durationSeconds ?? 0) > 0 : s.reps > 0 && Number.isInteger(s.reps)) && Number.isFinite(s.weight) && s.weight >= 0)) ? { ...s, completed: !s.completed } : s
                   ),
                 };
               }),
             },
           };
         });
+      },
+
+      // Morning cardio
+      cardioPlan: null,
+
+      setCardioPlan: (plan) => {
+        const next: CardioPlan = { enabled: plan.enabled, days: [...plan.days].sort((a, b) => a - b), exercises: plan.exercises.map((target) => ({ ...target })), updatedAt: new Date().toISOString() };
+        const error = validateCardioPlan(next, get().exercises);
+        if (error) throw new Error(error);
+        set({ cardioPlan: next });
+      },
+
+      startCardioSession: (date) => {
+        if (get().currentSession) return false;
+        const stamp = date ?? getDateStamp();
+        if (!validDateStamp(stamp) || stamp > getDateStamp()) return false;
+        set({ currentSession: buildCardioSession(effectiveCardioPlan(get().cardioPlan), get().exercises, stamp, new Date().toISOString()) });
+        return true;
+      },
+
+      setCurrentSessionDate: (date) => {
+        const session = get().currentSession;
+        if (!session || !isCardioSession(session) || !validDateStamp(date) || date > getDateStamp() || session.date === date) return;
+        set({ currentSession: { ...session, date } });
       },
 
       // Routines
@@ -544,7 +610,8 @@ export const useStore = create<AppState>()(
             tips: [],
           };
 
-          const timed = /^\d+\s*(s|sec|seconds)$/i.test(be.repRange.trim()) || (be.repRange === 'N/A' && /hang|hold|plank/i.test(be.name));
+          // A program row that resolves to a cardio library entry is logged in minutes, never reps.
+          const timed = (!!matched && isCardioExercise(matched)) || /^\d+\s*(s|sec|seconds)$/i.test(be.repRange.trim()) || (be.repRange === 'N/A' && /hang|hold|plank/i.test(be.name));
           const targetReps = timed ? 0 : parseReps(be.repRange);
           const restSeconds = parseRest(be.rest);
 
@@ -760,8 +827,9 @@ export const useStore = create<AppState>()(
       getWeeklyWorkoutCount: () => {
         const now = new Date();
         const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        // Lifting sessions; cardio is reported separately (cardioTotals).
         return get().workoutSessions.filter((ws) =>
-          isDateStampInRange(ws.date, weekAgo, now)
+          !isCardioSession(ws) && isDateStampInRange(ws.date, weekAgo, now)
         ).length;
       },
 
@@ -1110,13 +1178,14 @@ export const useStore = create<AppState>()(
           trainingPlans: (data.trainingPlans as TrainingPlan[]) ?? [],
           user: (data.user as UserProfile) ?? get().user,
           workoutSessions: (data.workoutSessions as WorkoutSession[]) ?? get().workoutSessions,
-          currentSession: (data.currentSession as WorkoutSession | null) ?? get().currentSession,
+          currentSession: currentSessionFromCloud(data.currentSession as WorkoutSession | null | undefined) ?? get().currentSession,
           routines: (data.routines as Routine[]) ?? get().routines,
           personalRecords: (data.personalRecords as PersonalRecord[]) ?? get().personalRecords,
           weightEntries: (data.weightEntries as WeightEntry[]) ?? get().weightEntries,
           exerciseGoals: (data.exerciseGoals as ExerciseGoal[]) ?? get().exerciseGoals,
           blockCustomizations: normalizeLoadedCustomizations(data.blockCustomizations) ?? get().blockCustomizations,
           completedBlockDays: (data.completedBlockDays as string[]) ?? get().completedBlockDays,
+          cardioPlan: data.cardioPlan === undefined ? get().cardioPlan : normalizeCardioPlan(data.cardioPlan),
         });
       },
 
@@ -1131,8 +1200,10 @@ export const useStore = create<AppState>()(
           user: state.user,
           customPrograms: state.customPrograms,
           trainingPlans: state.trainingPlans,
-          workoutSessions: state.workoutSessions,
-          currentSession: state.currentSession,
+          // Lean exercise copies: the full text is bundled (see leanSession).
+          workoutSessions: state.workoutSessions.map(leanSession),
+          // Explicit nulls for optional keys: setDoc merge must not keep the previous session's kind/origin.
+          currentSession: cloudCurrentSession(state.currentSession),
           routines: state.routines,
           exercises: leanExercises,
           personalRecords: state.personalRecords,
@@ -1141,6 +1212,7 @@ export const useStore = create<AppState>()(
           exerciseGoals: state.exerciseGoals,
           blockCustomizations: state.blockCustomizations,
           completedBlockDays: state.completedBlockDays,
+          cardioPlan: state.cardioPlan,
         };
       },
 
@@ -1161,14 +1233,16 @@ export const useStore = create<AppState>()(
           newPRs: [],
           blockCustomizations: { weekOverrides: {}, updatedAt: new Date().toISOString() },
           completedBlockDays: [],
+          cardioPlan: null,
         });
       },
     }),
     {
       name: 'workout-tracker-storage',
-      version: 7,
+      version: 8,
       migrate: (persistedState: unknown, version: number) => {
         let state = persistedState as Partial<AppState>;
+        if (version < 8) state = { ...state, cardioPlan: null };
         if (version < 7) state = { ...state, liftMaxes: [] };
         if (version < 5) state = { ...state, customPrograms: [], trainingPlans: [] };
         if (version < 6) state = { ...state, trainingPlans: (state.trainingPlans ?? []).map((plan) => ({ ...plan,
