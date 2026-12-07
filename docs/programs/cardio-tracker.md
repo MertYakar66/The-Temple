@@ -96,6 +96,18 @@ The largest slice is now `trainingPlans` at 269 KB. Each restart archives a
 plan of about 100 KB, so another restart or a second block needs a follow-up:
 move archived plans out of the workout document.
 
+## Release
+
+Deployed to Hosting on 2026-12-07 at 17:32:31 UTC, at the owner's request.
+- **Source:** commit `0f04978`; the branch is pushed to origin.
+- **Backup:** a read-only production backup was taken first, `backups/20261207_173139_backup.json`. The owner's data was unchanged since the rehearsal snapshot.
+- **Bundle checks:** the Firebase config is present, there are no emulator hosts, and the cardio code is included.
+- **Live files:** all 18 checked files match the build byte for byte, and pages are served with `Cache-Control: no-cache`.
+- **Smoke test:** a signed-out load of `/cardio` redirects to sign-in with no console errors.
+- **Not deployed:** Functions and Firestore rules (billing is still disabled).
+
+The first sync from the new build rewrites the workout document with lean sessions.
+
 ## Verification
 
 - `npm run lint` and `npm run build`.

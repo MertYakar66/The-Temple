@@ -7,7 +7,7 @@ slash commands; `docs/` holds load-on-demand depth.
 
 ## What this is
 
-**December 7, 2026 cardio + restart (local, not deployed):** on
+**December 7, 2026 cardio + restart (deployed Dec 7 at the owner's request, Hosting only; branch pushed, not merged):** on
 `claude/cardio-restart-w9t3`, the owner restarted PowerBuilding as W1D1 on Dec 7
 (through the existing Schedule program flow). Morning cardio is now its own lane:
 - `WorkoutSession.kind: 'cardio'`, never given a plan origin;

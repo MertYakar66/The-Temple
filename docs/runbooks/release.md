@@ -7,6 +7,13 @@ Functions for Siri. No backend server.
 - **Hosting target:** `myapp` → site `thetemple` → https://thetemple.web.app
 - **Functions region:** `us-central1` (Node 22)
 
+**December 7, 2026:** website redeployed at the owner's request from branch
+`claude/cardio-restart-w9t3` (commit `0f04978`, stacked on `claude/workout-reference-m4p8`
+@ `e3fc018`, the Nov 16 build).
+- **Changes:** the morning cardio tracker and a `cardioPlan` slice (workout store v8). Cloud sessions now sync lean exercise copies.
+- **Backup:** `backups/20261207_173139_backup.json`, taken read-only first.
+- **Live check:** 18/18 files match the build. Hosting only: Functions and rules unchanged. See `docs/programs/cardio-tracker.md`.
+
 **October 20, 2026:** website redeployed at the owner's request from branch
 `claude/ios-input-scroll-r7k2` (commit `a97ecff`, stacked on the October 13 branch):
 16px minimum for text-entry controls on touch screens (stops iPhone focus zoom), bottom

@@ -1,6 +1,6 @@
 # Plan: block restart (Dec 7, 2026) and a morning cardio tracker
 
-**Status:** implemented on this branch (uncommitted work committed 2026-12-07). Reference: `docs/programs/cardio-tracker.md`. Not merged, not deployed.
+**Status:** implemented on this branch (uncommitted work committed 2026-12-07). Reference: `docs/programs/cardio-tracker.md`. Pushed and deployed to Hosting on 2026-12-07 at the owner's request; not merged.
 **Branch:** `claude/cardio-restart-w9t3`, created from `claude/workout-reference-m4p8` @ `e3fc018`, which is the build that is live.
 **Context:** the owner trains twice a day, with cardio in the morning and lifting in the evening. Today, Mon 2026-12-07, is Week 1 Day 1 of a new PowerBuilding run.
 
