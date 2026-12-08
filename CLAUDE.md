@@ -7,7 +7,7 @@ slash commands; `docs/` holds load-on-demand depth.
 
 ## What this is
 
-**December 7, 2026 cardio + restart (deployed Dec 7 at the owner's request, Hosting only; branch pushed, not merged):** on
+**December 7, 2026 cardio + restart (deployed Dec 7 at the owner's request, Hosting only; merged to `main` Dec 8):** on
 `claude/cardio-restart-w9t3`, the owner restarted PowerBuilding as W1D1 on Dec 7
 (through the existing Schedule program flow). Morning cardio is now its own lane:
 - `WorkoutSession.kind: 'cardio'`, never given a plan origin;
@@ -48,7 +48,8 @@ authorization (Hosting version `a6fe7c40e0a0f66f`), and again on October 13, 202
 panel and "Update upcoming workouts" (commit `fd3a73b`, pushed to the branch; HTML is
 now served `no-cache`), and on October 20, 2026 with the iPhone input-zoom / floating
 bottom-bar fix (`a97ecff` on `claude/ios-input-scroll-r7k2`). Functions remain local and
-undeployed; billing and the Functions API are disabled. Changes are not merged.
+undeployed; billing and the Functions API are disabled. This deployed stack was merged
+into `main` on December 8, 2026, together with the cardio branch.
 The integration Firestore rules were deployed with user approval on October 5,
 2026 and read back to verify they match the tested local rules.
 
@@ -262,8 +263,10 @@ Workout/History a11y, DietLog servings input, week-view all-day overflow,
 Add-Exercise dark mode, three AuthContext data-loss closures + cloud-error
 surfacing, and the workout-history UX / All-Workouts list). This retired the
 Batch-6 bundle-size finding. The Diet-plans feature (goal-based plans +
-`activeDietId` slice) also landed. All feature branches are merged and pruned —
-`main` is the single source of truth.
+`activeDietId` slice) also landed. On December 8, 2026 the deployed workout stack was
+merged as well: Oct 13 PowerBuilding, Oct 20 iPhone fix, Nov 16 lift maxes and Dec 7 cardio.
+`main` again matches the live site. Still unmerged and undeployed: the sync stale-replay
+fixes (`claude/sync-stale-replay-q3n8`, `claude/confident-bohr-61d597`).
 
 **Website released; backend/device acceptance pending:** Siri now consumes
 dated plans, validates/falls back to stored timezone, and expands calendar

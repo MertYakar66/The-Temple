@@ -99,7 +99,7 @@ move archived plans out of the workout document.
 ## Release
 
 Deployed to Hosting on 2026-12-07 at 17:32:31 UTC, at the owner's request.
-- **Source:** commit `0f04978`; the branch is pushed to origin.
+- **Source:** commit `0f04978`; the branch was pushed to origin and merged into `main` on 2026-12-08.
 - **Backup:** a read-only production backup was taken first, `backups/20261207_173139_backup.json`. The owner's data was unchanged since the rehearsal snapshot.
 - **Bundle checks:** the Firebase config is present, there are no emulator hosts, and the cardio code is included.
 - **Live files:** all 18 checked files match the build byte for byte, and pages are served with `Cache-Control: no-cache`.

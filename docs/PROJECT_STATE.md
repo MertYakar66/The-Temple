@@ -31,7 +31,11 @@ client + serverless.
 
 ## Deploy state
 
-- **Latest verified release:** October 5, 2026, 15:08 Europe/Istanbul. Hosting
+- **Latest verified release:** December 7, 2026, 20:32 Europe/Istanbul. The source is commit
+  `0f04978`, merged into `main` on December 8. It adds the morning cardio tracker and lean
+  session sync; see `programs/cardio-tracker.md` and `runbooks/release.md`.
+  Functions are still undeployed.
+- **Earlier release:** October 5, 2026, 15:08 Europe/Istanbul. Hosting
   version `a6fe7c40e0a0f66f` is live, including the
   [iPhone setup guide](https://thetemple.web.app/iphone-setup.html). Source remains
   uncommitted and unmerged on `claude/athlete-assistant-k4m7`. Billing and the
@@ -56,8 +60,8 @@ Roughly: everything described in `MODULES.md` is shipped and working. The gaps a
 ## What's in flight
 
 **October 4 local implementation:** the athlete assistant and editable multiweek
-programs are implemented on `claude/athlete-assistant-k4m7`, not yet merged or
-deployed. `ATHLETE_ASSISTANT.md` is the current behavior/data/verification record.
+programs are implemented on `claude/athlete-assistant-k4m7`. They were deployed with the
+Oct 13 release and merged into `main` on December 8, 2026. `ATHLETE_ASSISTANT.md` is the current behavior/data/verification record.
 It also addresses client recurrence and the two Batch-6 side findings described
 below. Those older entries describe the merged-main baseline. The subsequent Siri
 and iPhone integration is also implemented locally; see `IPHONE_CALENDAR.md`.

@@ -8,6 +8,24 @@ rather than by version — there are no semver tags. Newest first.
 
 ---
 
+## Live workout stack + morning cardio — merged December 8, 2026
+
+The branches behind the website releases since October were merged into `main` via PR. `main`
+again matches https://thetemple.web.app. The stack, oldest first:
+- `fd3a73b`, `36013c9`: PDF-accurate PowerBuilding, the "Last time" panel and Update upcoming
+  workouts; HTML served `no-cache` (released Oct 13).
+- `a97ecff`, `14cb46f`: iPhone input zoom and floating bottom bars (released Oct 20).
+- `def4838`, `ae5295b`, `e3fc018`: main-lift 1RMs with suggested weights, the revised
+  Powerbuilding block, compact workout cards and exercise replacements (released Nov 16; store v7).
+- `3823d4a`, `0f04978`, `3cfcf35`: the morning cardio lane (`kind: 'cardio'`, `cardioPlan`
+  slice, store v8, `/cardio` editor, Home card), lean session sync under the 1 MiB doc limit,
+  and explicit-null `currentSession` keys (released Dec 7). See `docs/programs/cardio-tracker.md`.
+
+Not included: the sync stale-replay fixes (`claude/sync-stale-replay-q3n8`,
+`claude/confident-bohr-61d597`), which are still unmerged and undeployed.
+
+---
+
 ## Integration & hardening batch + Diet plans — branch consolidation
 
 A broad hardening pass plus the goal-based Diet-plans feature landed and **all outstanding
