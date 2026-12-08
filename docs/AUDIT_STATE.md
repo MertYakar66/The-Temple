@@ -5,6 +5,18 @@ Per-batch progress for the multi-batch correctness audit. Companion to `ROADMAP.
 
 ## Background
 
+**October 4 update (unmerged):** `claude/athlete-assistant-k4m7` implements the
+dated-program assistant, client recurrence fixes for Batch 4, and the two Batch-6
+side findings (`routineId` and export date). See `ATHLETE_ASSISTANT.md` for tests,
+behavior, and limits. Historical batch entries below retain their merged-state
+status. The subsequent local iPhone integration addresses Batch 5 timezone and
+server recurrence behavior too; see `IPHONE_CALENDAR.md` for acceptance limits.
+
+**October 5 release update:** the website and iPhone setup guide are now deployed
+with user authorization; the branch remains uncommitted and unmerged. Cloud
+Functions deployment and physical iPhone acceptance remain pending. See
+`INTEGRATION_VERIFICATION.md` for the verified release and service status.
+
 The repo is being walked through end-to-end for correctness issues, batched by theme so each
 landing has a clear scope and review surface. Each batch is a feature branch named
 `claude/audit-batch<N>-<topic>` and merges to `main` via `git merge --no-ff` (preserves the

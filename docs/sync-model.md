@@ -32,11 +32,11 @@ siriTokens/{token}            (top-level lookup index for the Cloud Functions)
 `onAuthStateChanged` fires with a `user`; the callback:
 
 1. `setCurrentUser(user)`.
-2. **Reset** — `resetStore()` on all three stores, clearing any prior user's
-   in-memory data.
-3. **Load** — `Promise.all([loadWorkoutData, loadDietData, loadCalendarData])`
-   reads the three Firestore docs.
-4. **Hydrate** — `loadFromCloud(data)` on each store that returned a document.
+2. **Load** — replay pending snapshots for this UID, then
+   `Promise.all([loadWorkoutData, loadDietData, loadCalendarData])` reads the
+   three Firestore docs. Failure blocks editing and preserves pending changes.
+3. **Reset and hydrate** — after successful reads, `resetStore()` and
+   `loadFromCloud(data)` run together, clearing any prior user's in-memory data.
 5. **Subscribe** — `startSync(uid)` installs one Zustand `subscribe` listener
    per store.
 6. `setLoading(false)`.
@@ -61,6 +61,22 @@ If something changed, the subscriber calls
 `firestoreSync.ts` sets `SYNC_DEBOUNCE_MS = 2000`. Each `debouncedSave*Data`
 resets a per-store timer; the write fires 2 s after the last change, so rapid
 edits collapse into one write.
+
+Each change also synchronously saves its snapshot under
+`temple-pending-sync:{encoded uid}:{workout|diet|calendar}` in localStorage.
+On reload, the matching user's pending snapshot is written before cloud data
+is loaded. Only a successful acknowledgement of that exact snapshot clears it;
+a newer edit remains queued. Writes within a tab are serialized per UID/module.
+Failed writes retain their snapshot for the next change or reload/Retry.
+Reload replay is bounded to 10 seconds; an offline SDK write cannot leave the
+app loading indefinitely. The pending snapshot remains safe for Retry.
+Successful logout flushes clear these keys, and cloud-data deletion removes
+that user's pending snapshots. Stopping timers alone deliberately preserves them.
+
+This fixes edits lost by refreshing during the debounce. It does not implement
+multi-device conflict merging: whole-document concurrent edits still use the
+existing last-write-wins model. Pending snapshots are local sync metadata; no
+Firestore paths or persisted Zustand slices changed.
 
 Writes use `setDoc(ref, data, { merge: true })`. **Merge semantics matter:**
 `{ field: undefined }` *preserves* the prior cloud value; `{ field: null }`

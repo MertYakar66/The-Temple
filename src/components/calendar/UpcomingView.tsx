@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { format, parseISO, addDays, startOfDay, isSameDay, isToday } from 'date-fns';
 import { useCalendarStore } from '../../store/useCalendarStore';
+import { useAppCalendar } from '../../hooks/useAppCalendar';
 import { getEventsInRange, formatEventTime } from '../../utils/calendar';
 
 interface UpcomingViewProps {
@@ -8,9 +9,9 @@ interface UpcomingViewProps {
 }
 
 export function UpcomingView({ onSelectEvent }: UpcomingViewProps) {
-  const events = useCalendarStore((s) => s.events);
-  const calendars = useCalendarStore((s) => s.calendars);
+  const { events, calendars } = useAppCalendar();
   const settings = useCalendarStore((s) => s.settings);
+  const selectedDate = useCalendarStore((s) => s.selectedDate);
 
   const visibleIds = useMemo(
     () => new Set(calendars.filter((c) => c.isVisible).map((c) => c.id)),
@@ -25,7 +26,7 @@ export function UpcomingView({ onSelectEvent }: UpcomingViewProps) {
 
   // Get next 90 days of events grouped by date
   const grouped = useMemo(() => {
-    const today = startOfDay(new Date());
+    const today = startOfDay(parseISO(selectedDate));
     const end = addDays(today, 90);
     const rangeEvents = getEventsInRange(events, today, end, visibleIds);
 
@@ -50,7 +51,7 @@ export function UpcomingView({ onSelectEvent }: UpcomingViewProps) {
     }
 
     return groups;
-  }, [events, visibleIds]);
+  }, [events, visibleIds, selectedDate]);
 
   if (grouped.length === 0) {
     return (

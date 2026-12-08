@@ -1,5 +1,10 @@
 import { Link } from 'react-router-dom';
 import { blockPrograms } from '../data/blockPrograms';
+import { DailyBriefing } from '../components/workout/DailyBriefing';
+import { CardioCard } from '../components/workout/CardioCard';
+import { useToday } from '../hooks/useToday';
+import { useTrainingDays } from '../hooks/useTrainingDays';
+import { parseDateStamp } from '../utils/date';
 import {
   Plus,
   Dumbbell,
@@ -7,7 +12,6 @@ import {
   TrendingUp,
   Trophy,
   ChevronRight,
-  Play,
   Settings,
   Flame,
   Beef,
@@ -15,6 +19,7 @@ import {
   Droplet,
   Calculator,
   Layers,
+  HeartPulse,
 } from 'lucide-react';
 import { useStore } from '../store/useStore';
 import { useDietStore } from '../store/useDietStore';
@@ -23,14 +28,17 @@ import { kgToDisplay, getWeightUnit } from '../utils/weight';
 import { getDateStamp } from '../utils/date';
 import { getCompletedSetCount, getTotalVolume } from '../utils/workoutMetrics';
 import { pluralize } from '../utils/pluralize';
+import { cardioTotals, effectiveCardioPlan, formatCardioTime, formatDistance, isCardioSession } from '../utils/cardio';
 
 export function Dashboard() {
+  const todayStamp = useToday();
+  const customPrograms = useStore((state) => state.customPrograms);
   const user = useStore((state) => state.user);
   const workoutSessions = useStore((state) => state.workoutSessions);
-  const currentSession = useStore((state) => state.currentSession);
   const routines = useStore((state) => state.routines);
   const personalRecords = useStore((state) => state.personalRecords);
   const getWeeklyWorkoutCount = useStore((state) => state.getWeeklyWorkoutCount);
+  const cardioPlan = useStore((state) => state.cardioPlan);
 
   const getDailyMacros = useDietStore((state) => state.getDailyMacros);
   const dietSettings = useDietStore((state) => state.dietSettings);
@@ -38,14 +46,26 @@ export function Dashboard() {
   const unitSystem = user?.unitSystem || 'metric';
   const weightUnit = getWeightUnit(unitSystem);
 
-  const today = new Date();
+  const today = parseDateStamp(todayStamp);
   const weekStart = startOfWeek(today, { weekStartsOn: 1 });
   const weekEnd = endOfWeek(today, { weekStartsOn: 1 });
 
   const weeklyCount = getWeeklyWorkoutCount();
   const totalWorkouts = workoutSessions.length;
   const recentPRs = personalRecords.slice(-3).reverse();
-  const recentWorkouts = workoutSessions.slice(-3).reverse();
+  // Newest date first: a backdated cardio log is appended last but belongs to
+  // its own day. Same-day sessions keep logging order (later first).
+  const recentWorkouts = workoutSessions
+    .map((session, index) => ({ session, index }))
+    .sort((a, b) => b.session.date.localeCompare(a.session.date) || b.index - a.index)
+    .slice(0, 3)
+    .map(({ session }) => session);
+
+  // Cardio this week (Mon–Sun), reported separately from lifting workouts
+  const weekStartStamp = getDateStamp(weekStart);
+  const weekEndStamp = getDateStamp(weekEnd);
+  const weeklyCardio = cardioTotals(workoutSessions.filter((ws) => ws.date >= weekStartStamp && ws.date <= weekEndStamp));
+  const showWeeklyCardio = weeklyCardio.sessions > 0 || effectiveCardioPlan(cardioPlan).enabled;
 
   // Calculate total volume this week
   const weeklyVolume = workoutSessions
@@ -70,7 +90,10 @@ export function Dashboard() {
   // Daily nutrition progress
   const todayStr = getDateStamp();
   const todayMacros = getDailyMacros(todayStr);
-  const goals = dietSettings.goals;
+  const trainingToday = useTrainingDays().has(todayStamp);
+  const goals = { ...dietSettings.goals,
+    dailyCalories: dietSettings.goals.dailyCalories + (trainingToday ? dietSettings.goals.trainingDayCalorieAdjustment : 0),
+    dailyProtein: dietSettings.goals.dailyProtein + (trainingToday ? dietSettings.goals.trainingDayProteinAdjustment : 0) };
   const calPercent = goals.dailyCalories > 0 ? Math.min(100, Math.round((todayMacros.calories / goals.dailyCalories) * 100)) : 0;
   const proteinPercent = goals.dailyProtein > 0 ? Math.min(100, Math.round((todayMacros.protein / goals.dailyProtein) * 100)) : 0;
   const carbsPercent = goals.dailyCarbs > 0 ? Math.min(100, Math.round((todayMacros.carbs / goals.dailyCarbs) * 100)) : 0;
@@ -82,10 +105,10 @@ export function Dashboard() {
       <div className="flex items-start justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-            Hey, {user?.name?.split(' ')[0] || 'Athlete'}!
+            Hello, {user?.name?.split(' ')[0] || 'Athlete'}.
           </h1>
           <p className="text-gray-600 dark:text-gray-400">
-            {format(today, 'EEEE, MMMM d')}
+            {format(today, 'EEEE, MMMM do')}
           </p>
         </div>
         <Link
@@ -96,27 +119,9 @@ export function Dashboard() {
         </Link>
       </div>
 
-      {/* Current Session Banner */}
-      {currentSession && (
-        <Link
-          to="/workout"
-          className="block bg-primary-600 text-white rounded-xl p-4 shadow-lg animate-fade-in"
-        >
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-primary-100 text-sm">Workout in progress</p>
-              <p className="font-semibold text-lg">{currentSession.name}</p>
-              <p className="text-primary-100 text-sm">
-                {currentSession.exercises.length} exercises
-              </p>
-            </div>
-            <div className="w-12 h-12 bg-white/20 rounded-full flex items-center justify-center">
-              <Play className="w-6 h-6" />
-            </div>
-          </div>
-        </Link>
-      )}
-
+      {/* Morning cardio, then the evening lifting briefing */}
+      <CardioCard />
+      <DailyBriefing />
       {/* Quick Actions */}
       <div className="grid grid-cols-2 gap-3">
         <Link
@@ -148,7 +153,7 @@ export function Dashboard() {
           </div>
         </Link>
         <Link
-          to="/blocks"
+          to="/programs"
           className="card hover:shadow-md transition-shadow col-span-2"
         >
           <div className="flex items-center gap-3">
@@ -156,8 +161,8 @@ export function Dashboard() {
               <Layers className="w-6 h-6 text-purple-600 dark:text-purple-400" />
             </div>
             <div className="flex-1">
-              <p className="font-semibold text-gray-900 dark:text-white">Training Blocks</p>
-              <p className="text-sm text-gray-500 dark:text-gray-400">{blockPrograms.length === 1 ? '1 program' : `${blockPrograms.length} programs`}</p>
+              <p className="font-semibold text-gray-900 dark:text-white">Programs</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">{blockPrograms.length + customPrograms.length} programs · Build, schedule, progress</p>
             </div>
             <ChevronRight className="w-5 h-5 text-gray-400" />
           </div>
@@ -195,6 +200,21 @@ export function Dashboard() {
             <p className="text-sm text-gray-500 dark:text-gray-400">PRs</p>
           </div>
         </div>
+        {showWeeklyCardio && (
+          <p className="mt-4 pt-3 border-t border-gray-100 dark:border-gray-700 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+            <HeartPulse className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" aria-hidden="true" />
+            <span>
+              <span className="font-medium text-gray-900 dark:text-white">Cardio:</span>{' '}
+              {weeklyCardio.sessions > 0
+                ? [
+                    pluralize(weeklyCardio.sessions, 'session'),
+                    `${Math.round(weeklyCardio.seconds / 60)} min`,
+                    ...(weeklyCardio.distanceKm > 0 ? [formatDistance(weeklyCardio.distanceKm, unitSystem)] : []),
+                  ].join(' · ')
+                : 'none logged yet'}
+            </span>
+          </p>
+        )}
       </div>
 
       {/* Recent Workouts */}
@@ -211,8 +231,10 @@ export function Dashboard() {
           </div>
           <div className="space-y-1">
             {recentWorkouts.map((ws) => {
+              const cardio = isCardioSession(ws);
+              const cardioDone = cardio ? cardioTotals([ws]) : null;
               const setCount = getCompletedSetCount(ws.exercises);
-              const volume = Math.round(kgToDisplay(getTotalVolume(ws.exercises), unitSystem));
+              const volume = cardio ? 0 : Math.round(kgToDisplay(getTotalVolume(ws.exercises), unitSystem));
               return (
                 <Link
                   key={ws.id}
@@ -222,7 +244,13 @@ export function Dashboard() {
                   <div className="min-w-0">
                     <p className="font-medium text-gray-900 dark:text-white truncate">{ws.name}</p>
                     <p className="text-sm text-gray-500 dark:text-gray-400">
-                      {pluralize(ws.exercises.length, 'exercise')} &middot; {pluralize(setCount, 'set')}
+                      {cardioDone
+                        ? [
+                            'Cardio',
+                            ...(cardioDone.seconds > 0 ? [formatCardioTime(cardioDone.seconds)] : []),
+                            ...(cardioDone.distanceKm > 0 ? [formatDistance(cardioDone.distanceKm, unitSystem)] : []),
+                          ].join(' · ')
+                        : <>{pluralize(ws.exercises.length, 'exercise')} &middot; {pluralize(setCount, 'set')}</>}
                     </p>
                   </div>
                   <div className="text-right flex-shrink-0 ml-3">

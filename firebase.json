@@ -4,7 +4,7 @@
   },
   "functions": {
     "source": "functions",
-    "runtime": "nodejs20"
+    "runtime": "nodejs22"
   },
   "hosting": {
     "target": "myapp",
@@ -20,6 +20,10 @@
       {
         "source": "**",
         "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          },
           {
             "key": "X-Content-Type-Options",
             "value": "nosniff"

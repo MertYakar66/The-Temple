@@ -723,7 +723,23 @@ export const defaultExercises: Exercise[] = [
       'Focus on rear delt contraction'
     ],
     variations: ['Bent Over Cable Rear Delt Fly']
-  }
+  },
+  // Cardio — logged as timed sets with optional distance, incline, speed,
+  // level, heart rate and calories (see src/utils/cardio.ts).
+  ...([
+    ['incline-treadmill-walk', 'Incline Treadmill Walk', 'Walking on a steep treadmill incline for low-impact conditioning.', ['glutes', 'calves', 'hamstrings'], ['treadmill'], 'Hold the rails only for balance, not support.'],
+    ['treadmill-run', 'Treadmill Run', 'Running on a treadmill at a steady or interval pace.', ['quadriceps', 'calves', 'full_body'], ['treadmill'], 'Set a 1% incline to mimic outdoor running.'],
+    ['outdoor-run', 'Outdoor Run', 'Running outside at a steady or interval pace.', ['quadriceps', 'calves', 'full_body'], ['none'], 'Keep most runs at a conversational pace.'],
+    ['outdoor-walk', 'Outdoor Walk', 'Brisk walking outside.', ['glutes', 'calves', 'full_body'], ['none'], 'Walk briskly enough to raise your breathing.'],
+    ['stationary-bike', 'Stationary Bike', 'Cycling on an upright, recumbent or spin bike.', ['quadriceps', 'glutes', 'full_body'], ['bike'], 'Set the saddle so your knee stays slightly bent at the bottom.'],
+    ['stair-climber', 'Stair Climber', 'Climbing a stair machine at a steady pace.', ['glutes', 'quadriceps', 'calves'], ['stair climber'], 'Stand tall and avoid leaning on the handles.'],
+    ['rowing-machine', 'Rowing Machine', 'Rowing on an ergometer for full-body conditioning.', ['back', 'quadriceps', 'full_body'], ['rower'], 'Drive with the legs first, then lean back and pull.'],
+    ['elliptical', 'Elliptical', 'Low-impact striding on an elliptical trainer.', ['quadriceps', 'glutes', 'full_body'], ['elliptical'], 'Push and pull the handles to involve the upper body.'],
+  ] as const).map(([id, name, description, muscleGroups, equipment, tip]): Exercise => ({
+    id, name, description, muscleGroups: [...muscleGroups], equipment: [...equipment],
+    instructions: ['Warm up for 3–5 minutes at an easy pace', 'Hold your target time, pace or level', 'Cool down for 2–3 minutes'],
+    tips: [tip], category: 'cardio',
+  })),
 ];
 
 export const getExerciseById = (id: string): Exercise | undefined => {

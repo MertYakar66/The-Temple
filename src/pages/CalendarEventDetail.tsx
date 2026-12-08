@@ -1,4 +1,4 @@
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { format, parseISO } from 'date-fns';
 import {
   ChevronLeft,
@@ -15,21 +15,23 @@ import {
   Car,
 } from 'lucide-react';
 import { useCalendarStore } from '../store/useCalendarStore';
-import { formatEventTime } from '../utils/calendar';
+import { formatEventTime, resolveCalendarEvent } from '../utils/calendar';
 import { getGoogleMapsUrl } from '../utils/location';
+import { useAppCalendar } from '../hooks/useAppCalendar';
 
 export function CalendarEventDetail() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const eventId = searchParams.get('id');
 
-  const getEvent = useCalendarStore((s) => s.getEvent);
-  const calendars = useCalendarStore((s) => s.calendars);
+  const { events, calendars } = useAppCalendar();
   const settings = useCalendarStore((s) => s.settings);
   const deleteEvent = useCalendarStore((s) => s.deleteEvent);
 
-  const event = eventId ? getEvent(eventId) : null;
+  const event = eventId ? resolveCalendarEvent(events, eventId) : null;
   const calendar = event ? calendars.find((c) => c.id === event.calendarId) : null;
+
+  if (eventId?.startsWith('training-')) return <Navigate to={`/training/${eventId.slice(9)}`} replace />;
 
   if (!event) {
     return (
@@ -41,7 +43,9 @@ export function CalendarEventDetail() {
 
   const color = calendar?.color || '#3B82F6';
   const startDate = parseISO(event.startDate);
-  const endDate = parseISO(event.endDate);
+  // Apple all-day intervals have an exclusive end; display the final included day.
+  const endDate = event.isAllDay && event.id.startsWith('iphone-')
+    ? new Date(parseISO(event.endDate).getTime() - 1) : parseISO(event.endDate);
 
   const handleEdit = () => {
     navigate(`/calendar/event/edit?id=${event.id}`);
@@ -49,7 +53,8 @@ export function CalendarEventDetail() {
 
   const handleDelete = () => {
     if (window.confirm('Delete this event?')) {
-      deleteEvent(event.id);
+      if (event.recurrenceRule || event.seriesMasterId) useCalendarStore.getState().deleteEventOccurrence(event);
+      else deleteEvent(event.id);
       navigate(-1);
     }
   };
@@ -73,7 +78,7 @@ export function CalendarEventDetail() {
             <ChevronLeft className="w-5 h-5" />
             Back
           </button>
-          <div className="flex items-center gap-2">
+          {!calendar?.isReadOnly && <div className="flex items-center gap-2">
             <button
               onClick={handleDelete}
               className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg"
@@ -86,7 +91,7 @@ export function CalendarEventDetail() {
             >
               <Edit2 className="w-5 h-5" />
             </button>
-          </div>
+          </div>}
         </div>
 
         <div className="flex items-start gap-3">

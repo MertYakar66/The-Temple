@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import {
   ChevronLeft,
@@ -16,11 +15,15 @@ type TabType = 'meals' | 'recipes' | 'diets';
 
 export function DietMeals() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
-  const initialTab: TabType =
+  const activeTab: TabType =
     requestedTab === 'recipes' || requestedTab === 'diets' ? requestedTab : 'meals';
-  const [activeTab, setActiveTab] = useState<TabType>(initialTab);
+  const setActiveTab = (tab: TabType) => setSearchParams((previous) => {
+    const next = new URLSearchParams(previous);
+    next.set('tab', tab);
+    return next;
+  }, { replace: true });
 
   const meals = useDietStore((s) => s.meals);
   const recipes = useDietStore((s) => s.recipes);

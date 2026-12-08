@@ -61,6 +61,13 @@ meantime.
 
 ## Running
 
+For manual Google sign-in tests, use `http://localhost:4173` (production preview)
+or `http://localhost:5173` (dev). Firebase rejects the numeric `127.0.0.1` host
+for this project; Vite redirects loopback aliases to localhost before loading
+the app. Browser popup/storage restrictions can still require opening the URL
+in Chrome, Edge or Safari. Completing a real Google sign-in requires the tester's
+account selection; a passing unit test alone does not prove the OAuth round trip.
+
 ```sh
 npm run lint         # ESLint
 npm run build        # tsc -b && vite build
@@ -111,7 +118,7 @@ workflow at `.github/workflows/ci.yml`:
 - **Frontend job:** `npm ci` → `npm run lint` → `npm run build` → `npm test`.
 - **Functions job:** `npm ci` → `npm run build` → `npm test`, in `functions/`.
 
-Both run on `ubuntu-latest` / Node 20 with per-lockfile npm caching. The workflow needs **no
+Both run on `ubuntu-latest` / Node 22 with per-lockfile npm caching. The workflow needs **no
 secrets** — `npm ci` / lint / build / test all succeed without Firebase config because Vite
 reads `VITE_*` at runtime, not build time — so it runs on PRs from any branch.
 

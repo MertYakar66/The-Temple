@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Set up TheTemple on your iPhone, import Calendar and Reminders, and ask Siri about today's workout.">
+  <title>iPhone setup · TheTemple</title>
+  <style>
+    :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; line-height: 1.6; color: #192439; background: #f7f8fc; }
+    * { box-sizing: border-box; } body { margin: 0; } main { max-width: 780px; margin: auto; padding: 24px 20px 64px; }
+    nav { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 28px; } a { color: #245bd5; text-underline-offset: 3px; }
+    h1 { font-size: clamp(1.8rem, 6vw, 2.5rem); line-height: 1.2; margin: 12px 0; } h2 { font-size: 1.3rem; line-height: 1.3; margin-top: 0; }
+    section { background: white; border: 1px solid #e4e7ef; border-radius: 16px; padding: 22px; margin: 22px 0; }
+    .note { background: #fff3d5; border-color: #ead29d; } .muted { color: #516074; } li { margin: 12px 0; } ol, ul { padding-left: 24px; }
+    code { font-size: .92em; overflow-wrap: anywhere; } pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f1f3f9; padding: 14px; border-radius: 10px; }
+    .table-wrap { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-size: .93rem; } th, td { text-align: left; border-bottom: 1px solid #e4e7ef; padding: 10px 8px; vertical-align: top; }
+    :focus-visible { outline: 3px solid #245bd5; outline-offset: 4px; } footer { font-size: .85rem; }
+    @media (prefers-color-scheme: dark) { :root { color: #e9edf5; background: #111827; } section { background: #1d2738; border-color: #364154; } a { color: #9abbff; } .muted { color: #c1ccdd; } .note { background: #3a301c; border-color: #73603e; } pre { background: #111827; } th, td { border-color: #364154; } }
+    @media print { section { break-inside: avoid; } nav { display: none; } }
+  </style>
+</head>
+<body><main>
+  <nav aria-label="Setup navigation"><a href="/">← TheTemple</a><a href="/settings/calendar">Calendar settings</a><a href="/settings/siri">Siri settings</a></nav>
+  <p class="muted">TheTemple · iPhone setup</p>
+  <h1>Your workout, calendar and Siri</h1>
+  <p>Keep your existing daily <strong>Workout</strong> event in Apple Calendar. TheTemple supplies the training plan and completed sets; your calendar supplies the time.</p>
+  <section class="note">
+    <h2>Start with the service check</h2>
+    <p>Publishing the website does not activate the Siri and calendar services. Their public backend must also be deployed. In Calendar settings, <strong>Test service connection</strong> must succeed before the import will work. In Siri settings, <strong>Test response</strong> must return an answer.</p>
+    <p>If a test says the service is unavailable or not deployed, stop there. Creating another key or changing the timezone will not fix a missing backend.</p>
+  </section>
+  <section id="app">
+    <h2>1. Open TheTemple on your iPhone</h2>
+    <ol>
+      <li>In Safari, open <a href="https://thetemple.web.app">thetemple.web.app</a> and sign in with your usual Temple account.</li>
+      <li>Optionally use Safari’s <strong>Share → Add to Home Screen</strong>. You can also keep using Safari.</li>
+      <li>Schedule your program’s days in Temple. Keep the daily event named <strong>Workout</strong> in your <strong>Gym</strong> calendar. Do not add a second workout subscription.</li>
+      <li>Open <a href="/settings/calendar">Settings → iPhone Calendar</a>. Use your phone’s timezone, such as <strong>Europe/Istanbul</strong>. If a connection exists, use its current key; otherwise tap <strong>Create private connection</strong>.</li>
+      <li>Tap <strong>Test service connection</strong>. After it succeeds, use <strong>Copy import endpoint</strong> and <strong>Copy private import key</strong> below.</li>
+    </ol>
+    <p class="muted">The key belongs only in your private Shortcut. Do not share it or put it in screenshots. Temple does not need your Apple password.</p>
+  </section>
+  <section id="import">
+    <h2>2. Build “Sync Temple Calendar”</h2>
+    <p>Open Apple <strong>Shortcuts</strong>, tap <strong>+</strong>, and name the shortcut <strong>Sync Temple Calendar</strong>. Add the following actions in order. Action labels can vary by iOS version.</p>
+    <ol>
+      <li>Add <strong>Current Date</strong>, then <strong>Adjust Date → Get Start of Day</strong>. Use <strong>Set Variable</strong> to name the result <strong>Today</strong>. Subtract 7 days from Today for <strong>Window Start</strong>; add 23 days to Today for <strong>Window End</strong>. Keep the date variables for filtering. Also create formatted copies using <strong>Format Date → ISO 8601</strong>, including the timezone offset.</li>
+      <li>Add <strong>Find Calendar Events</strong> with <strong>all</strong> of these conditions: Start Date is before Window End, End Date is after Window Start. Include the <strong>Gym</strong> calendar and the other calendars you want Temple to read. Leave <strong>Limit off</strong>. Do not exclude all-day events or repeating occurrences. Exclude any <strong>TheTemple Workouts</strong> subscription.</li>
+    </ol>
+    <p class="muted">For several calendars, the date conditions must apply to every calendar. If your version cannot combine an “any selected calendar” group with both date conditions, find each selected calendar separately and combine those results before repeating. Do not make the entire filter “any,” which would also admit events outside the date window.</p>
+    <ol start="3">
+      <li>Add <strong>Repeat with Each</strong> over the found events. Use <strong>Get Details of Calendar Events</strong> for each event. Format its start and end dates as ISO 8601. End the repeat with a <strong>Dictionary</strong> containing the five fields below. Save the complete <strong>Repeat Results</strong> as <strong>Calendar Events</strong>.</li>
+    </ol>
+    <div class="table-wrap"><table><thead><tr><th>Dictionary key</th><th>Type and value</th></tr></thead><tbody>
+      <tr><td><code>title</code></td><td>Text: event title. Keep “Workout” exactly; other titles may be “Busy” for privacy.</td></tr>
+      <tr><td><code>calendarName</code></td><td>Text: the event’s source calendar name, for example Gym.</td></tr>
+      <tr><td><code>startDate</code></td><td>Text: start date formatted as ISO 8601 with timezone.</td></tr>
+      <tr><td><code>endDate</code></td><td>Text: end date formatted as ISO 8601 with timezone.</td></tr>
+      <tr><td><code>isAllDay</code></td><td>Boolean: the event’s Is All Day value, not the text “true” or “false.”</td></tr>
+    </tbody></table></div>
+    <ol start="4">
+      <li>Add <strong>Find Reminders</strong> with <strong>Due Date is today</strong>. Search <strong>all lists</strong>, leave Limit off, and include completed reminders where available. Do not include overdue reminders from previous dates.</li>
+      <li>Repeat over the reminders. Read their details, format Due Date as ISO 8601, and end each repeat with this Dictionary. Save Repeat Results as <strong>Today Reminders</strong>.</li>
+    </ol>
+    <div class="table-wrap"><table><thead><tr><th>Dictionary key</th><th>Type and value</th></tr></thead><tbody>
+      <tr><td><code>title</code></td><td>Text: reminder title.</td></tr>
+      <tr><td><code>listName</code></td><td>Text: reminder list name.</td></tr>
+      <tr><td><code>dueDate</code></td><td>Text: due date as ISO 8601 with timezone.</td></tr>
+      <tr><td><code>completed</code></td><td>Boolean: Is Completed.</td></tr>
+    </tbody></table></div>
+    <ol start="6">
+      <li>Format <strong>Today</strong> again with custom format <code>yyyy-MM-dd</code>; name it <strong>Reminders Date</strong>.</li>
+      <li>Add <strong>Get Contents of URL</strong>. Paste the import endpoint copied from Temple. Choose <strong>POST</strong>. Under Headers add <code>X-Calendar-Token</code> with your private import key. Select <strong>JSON</strong> for the request body and supply the fields below using your variables.</li>
+    </ol>
+    <div class="table-wrap"><table><thead><tr><th>JSON key</th><th>Value</th></tr></thead><tbody>
+      <tr><td><code>windowStart</code></td><td>Formatted Window Start (Text).</td></tr>
+      <tr><td><code>windowEnd</code></td><td>Formatted Window End (Text).</td></tr>
+      <tr><td><code>events</code></td><td>Calendar Events (Array of dictionaries).</td></tr>
+      <tr><td><code>reminders</code></td><td>Today Reminders (Array of dictionaries).</td></tr>
+      <tr><td><code>remindersDate</code></td><td>Reminders Date (Text, yyyy-MM-dd).</td></tr>
+    </tbody></table></div>
+    <p><strong>Empty results must be empty arrays <code>[]</code>.</strong> Do not send an empty string, the text “[],” or a single dictionary in place of an array. Use an If/Otherwise branch if necessary to supply an empty Array when Find returns no items. Insert variables into dictionaries instead of constructing JSON by joining text; this preserves quotes and line breaks in titles.</p>
+    <ol start="8">
+      <li>Save the result as <strong>Sync Response</strong>. Add <strong>Get Dictionary Value</strong> for <code>text</code>, then <strong>Show Result</strong>. If text has no value, show the response’s <code>error</code> value instead.</li>
+      <li>Run the Shortcut. Allow Calendar, Reminders and access to the Temple service when your phone asks. A successful result reports how many events and reminders were received.</li>
+      <li>Return to Temple’s Calendar settings. Check <strong>Last received</strong> and the reminders date. On Home, compare the appointments and reminders with the phone. Your scheduled training day should use the existing Workout event’s time.</li>
+    </ol>
+    <p class="muted">The upload accepts up to 500 events and 500 reminders. If there are too many events, shorten the window while keeping today inside it; do not truncate the Find results. Wait at least 30 seconds between successful imports.</p>
+  </section>
+  <section id="siri">
+    <h2>3. Ask Siri about today</h2>
+    <ol>
+      <li>Open <a href="/settings/siri">Settings → Siri Integration</a>. Create a Siri key if needed, check the timezone, and tap <strong>Test response</strong>.</li>
+      <li>Create another Shortcut named <strong>What are we going to work out today</strong>.</li>
+      <li>Add <strong>Get Contents of URL</strong> with the copied Siri endpoint, method <strong>GET</strong>, and header <code>X-Siri-Token</code> set to the private Siri key. This is a different key from the calendar import key.</li>
+      <li>Add <strong>Get Dictionary Value</strong> for <code>text</code>, then <strong>Speak Text</strong>. If text is empty, show the response’s <code>error</code> value instead.</li>
+      <li>Run once and allow network access. Then say <strong>“Hey Siri, what are we going to work out today?”</strong></li>
+    </ol>
+    <p>For appointments, reminders and nutrition too, create the same actions using the <strong>Temple daily briefing</strong> endpoint shown in Siri settings. Siri runs the exact Shortcut name. It may ask you to unlock the phone.</p>
+  </section>
+  <section id="completion">
+    <h2>4. Put the finished workout in the existing event</h2>
+    <p>First verify the import and Siri steps. Calendar has no workout-completed checkbox; completion is recorded in the existing event’s notes.</p>
+    <ol>
+      <li>Finish your workout in Temple and wait for its cloud save. Run Sync Temple Calendar again.</li>
+      <li>After the upload action, get <code>workoutUpdates</code> from Sync Response. Repeat through the updates. Find calendar events matching the update’s calendar name, title, start and end time exactly. Continue only when exactly one event matches.</li>
+      <li>Read that event’s Notes. Remove the previous Temple block with <strong>Replace Text</strong>, Regular Expression enabled, using this pattern:</li>
+    </ol>
+    <pre><code>(?s)\[TheTemple workout log\].*?\[/TheTemple workout log\]</code></pre>
+    <ol start="4">
+      <li>Append a newline and the returned <code>notesBlock</code>. Keep all other notes.</li>
+      <li>Use <strong>Edit Calendar Event → Notes</strong> for <strong>this occurrence only</strong>. Preserve the title, time and alerts. If your version cannot edit just this occurrence, or the event is read-only, skip this step and keep the Apple event unchanged.</li>
+      <li>Inspect today’s event: it should contain Completed and completed main lifts such as Squat: 2 × 5. Verify tomorrow’s recurring event is unchanged. Wait 30 seconds and run again; there should still be only one Temple notes block.</li>
+    </ol>
+    <p class="muted">The notes edit still requires physical iPhone verification. A successful import or a summary returned by Temple does not prove Apple accepted an edit.</p>
+  </section>
+  <section id="automatic">
+    <h2>5. Keep it up to date</h2>
+    <p>After the manual tests pass, open <strong>Shortcuts → Automation → + → Time of Day</strong>, choose your morning time, and run <strong>Sync Temple Calendar</strong>. Choose <strong>Run Immediately</strong> if offered. Run it again after calendar changes or a completed workout.</p>
+    <p>TheTemple cannot silently run the Shortcut in your phone’s background. Editing or completing reminders happens in Apple Reminders; run sync to refresh Temple.</p>
+  </section>
+  <footer><p>Apple references: <a href="https://support.apple.com/guide/shortcuts/apd3c845e881/ios">Find and Filter actions</a> · <a href="https://support.apple.com/guide/shortcuts/apd58d46713f/ios">Web requests</a> · <a href="https://support.apple.com/guide/shortcuts/run-shortcuts-with-siri-apd07c25bb38/ios">Run Shortcuts with Siri</a></p></footer>
+</main></body></html>

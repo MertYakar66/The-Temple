@@ -128,6 +128,8 @@ async function runRestore() {
 
         await new Promise((resolve) => setTimeout(resolve, 5000));
 
+        // Includes calendarTokens and users/*/data/calendarConnection/import.
+        // A restored connection can reactivate keys: rotate after recovery.
         // Restore each collection
         for (const [collectionName, collectionData] of Object.entries(backup.collections)) {
             await restoreCollection(collectionName, collectionData, overwrite);

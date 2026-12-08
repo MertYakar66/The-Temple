@@ -50,7 +50,7 @@ It's mobile-first by design, supports light and dark mode throughout, and works 
 - **Vite** — build tooling and dev server
 - **Zustand** — state management, with local-storage persistence
 - **Firebase** — Authentication and Firestore, for accounts and cloud sync
-- **Firebase Cloud Functions** (Node 20) — the Siri integration
+- **Firebase Cloud Functions** (Node 22) — the Siri integration
 - **Tailwind CSS** — styling
 - **Recharts** — progress and trend charts
 - **React Router v7** — navigation

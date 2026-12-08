@@ -1,5 +1,7 @@
-import { useCallback, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { validDateStamp } from '../utils/training';
+import { parseDateStamp } from '../utils/date';
 import { addDays, addWeeks, addMonths, subDays, subWeeks, subMonths, setHours, setMinutes } from 'date-fns';
 import { parseISO } from 'date-fns';
 import { useCalendarStore } from '../store/useCalendarStore';
@@ -10,6 +12,7 @@ import { DayView } from '../components/calendar/DayView';
 import { UpcomingView } from '../components/calendar/UpcomingView';
 import { QuickEventCreate } from '../components/calendar/QuickEventCreate';
 import { EventDetailPopover } from '../components/calendar/EventDetailPopover';
+import { IphoneCalendarStatus } from '../components/calendar/IphoneCalendarStatus';
 
 interface PopoverState {
   type: 'create' | 'detail';
@@ -33,6 +36,11 @@ export function Calendar() {
   const selectedDate = useCalendarStore((s) => s.selectedDate);
   const setSelectedDate = useCalendarStore((s) => s.setSelectedDate);
   const setCurrentView = useCalendarStore((s) => s.setCurrentView);
+  const [params] = useSearchParams();
+  const requestedDate = params.get('date');
+  useEffect(() => {
+    if (requestedDate && validDateStamp(requestedDate)) setSelectedDate(parseDateStamp(requestedDate).toISOString());
+  }, [requestedDate, setSelectedDate]);
 
   const [popover, setPopover] = useState<PopoverState | null>(null);
 
@@ -87,12 +95,13 @@ export function Calendar() {
 
   // Event clicked → show detail popover
   const handleSelectEvent = useCallback((eventId: string, rect: DOMRect) => {
+    if (eventId.startsWith('training-')) { navigate(`/training/${eventId.slice(9)}`); return; }
     const left = Math.min(rect.left, window.innerWidth - 288);
     const top = rect.bottom + 8 > window.innerHeight - 100
       ? Math.max(rect.top - 220, 10)
       : rect.bottom + 8;
     setPopover({ type: 'detail', eventId, position: { top, left: Math.max(left, 8) } });
-  }, []);
+  }, [navigate]);
 
   // Quick create from DayView/WeekView drag
   const handleQuickCreate = useCallback((d: Date, startHour: number, endHour: number, startMin: number, endMin: number, rect: DOMRect) => {
@@ -172,6 +181,7 @@ export function Calendar() {
 
   return (
     <div className="flex flex-col h-[calc(100vh-4rem)] relative">
+      <IphoneCalendarStatus />
       <CalendarHeader
         onAddEvent={handleAddEvent}
         onSearch={() => navigate('/calendar/search')}

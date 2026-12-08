@@ -1,6 +1,7 @@
 import { useMemo, useRef, useEffect, useState, useCallback } from 'react';
 import { format, parseISO, isToday, differenceInMinutes, setHours as setDateHours, setMinutes as setDateMinutes, setSeconds as setDateSeconds } from 'date-fns';
 import { useCalendarStore } from '../../store/useCalendarStore';
+import { useAppCalendar } from '../../hooks/useAppCalendar';
 import { getEventsForDate, formatEventTime } from '../../utils/calendar';
 
 const HOUR_HEIGHT = 60; // px per hour
@@ -18,8 +19,7 @@ function snapToQuarter(minutes: number): number {
 
 export function DayView({ onSelectEvent, onQuickCreate }: DayViewProps) {
   const selectedDate = useCalendarStore((s) => s.selectedDate);
-  const events = useCalendarStore((s) => s.events);
-  const calendars = useCalendarStore((s) => s.calendars);
+  const { events, calendars } = useAppCalendar();
   const settings = useCalendarStore((s) => s.settings);
 
   const visibleIds = useMemo(

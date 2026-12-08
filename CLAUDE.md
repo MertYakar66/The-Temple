@@ -7,6 +7,52 @@ slash commands; `docs/` holds load-on-demand depth.
 
 ## What this is
 
+**December 7, 2026 cardio + restart (deployed Dec 7 at the owner's request, Hosting only; merged to `main` Dec 8):** on
+`claude/cardio-restart-w9t3`, the owner restarted PowerBuilding as W1D1 on Dec 7
+(through the existing Schedule program flow). Morning cardio is now its own lane:
+- `WorkoutSession.kind: 'cardio'`, never given a plan origin;
+- nullable cardio set metrics;
+- a `cardioPlan` slice, with the workout store at **v8**;
+- the `/cardio` editor and a Home card above the lifting briefing.
+
+Cloud sessions now sync lean exercise copies to stay under Firestore's 1 MiB doc
+limit, and `currentSession` optional keys are written as explicit nulls. See
+`docs/programs/cardio-tracker.md`.
+
+**November 16, 2026 workout update:** Hosting now includes the manual main-lift
+1RM records in Progress, percentage-based suggested weights, clearer previous
+workout targets/results, and a separate revised Powerbuilding block. Source:
+`claude/workout-reference-m4p8`. Workout persistence is v7 (`liftMaxes`); the
+program IDs and logged history keep their identities. Powerbuilding
+scheduling can follow the program's rest days. See
+`docs/programs/workout-reference.md` for behavior and verification.
+
+The approved compact workout layout groups adjacent instances of the same
+exercise on screen (top/back-off sets), preserving their stored IDs and order.
+Previous results sit beside each set; full history and coaching notes are under
+Details. Every set retains a comment/RIR editor, including completed sets.
+Cleared comments emit `null`. No new persisted slice or Firestore path.
+
+The exercise replacements now cover both Powerbuilding library entries and
+saved active plans (49 rows, including abbreviated names). The idempotent
+`applyPowerbuildingReplacements` action runs after authenticated cloud hydration
+and sync subscription; local hydration applies the same repair. Logged history
+and archived schedules retain their original movements. See the workout reference.
+
+**Current local feature work:** dated programs and the Home athlete assistant on
+`claude/athlete-assistant-k4m7`; see `docs/ATHLETE_ASSISTANT.md` and
+`docs/IPHONE_CALENDAR.md` for behavior, data contracts, calendar/Siri integration
+and verification. The website was deployed on October 5, 2026 with explicit user
+authorization (Hosting version `a6fe7c40e0a0f66f`), and again on October 13, 2026
+(owner-requested) with the PDF-accurate PowerBuilding program, the workout "Last time"
+panel and "Update upcoming workouts" (commit `fd3a73b`, pushed to the branch; HTML is
+now served `no-cache`), and on October 20, 2026 with the iPhone input-zoom / floating
+bottom-bar fix (`a97ecff` on `claude/ios-input-scroll-r7k2`). Functions remain local and
+undeployed; billing and the Functions API are disabled. This deployed stack was merged
+into `main` on December 8, 2026, together with the cardio branch.
+The integration Firestore rules were deployed with user approval on October 5,
+2026 and read back to verify they match the tested local rules.
+
 TheTemple is a personal fitness/life PWA. Live at https://thetemple.web.app.
 Mobile-first. Three product modules + one integration:
 
@@ -27,7 +73,7 @@ Mobile-first. Three product modules + one integration:
 React 19 + TypeScript + Vite. Zustand (with `persist` middleware) for state.
 Firebase Auth + Firestore for cloud. Tailwind for styling. Recharts for charts.
 `react-router-dom` v7. `date-fns` for dates. Cloud Functions in `functions/`
-(Node 20, `firebase-admin`). No backend server — client + serverless only.
+(Node 22, `firebase-admin`). No backend server — client + serverless only.
 
 ## Pre-finish gates
 
@@ -169,8 +215,11 @@ Break these and things break **silently**.
 7. **Soft-delete for calendar events.** `CalendarEvent.isDeleted` flag, never
    hard-delete. Filter on read.
 8. **One Firestore doc per module per user.** Paths:
-   `users/{uid}/data/workout`, `.../diet`, `.../calendar`, `.../siriConfig`.
-   Top-level `siriTokens/{token}` is the lookup index for Cloud Functions. The
+   `users/{uid}/data/workout`, `.../diet`, `.../calendar`, `.../siriConfig`,
+   `.../calendarConnection`, `.../calendarImport`. The last two are direct
+   integration documents, excluded from debounced store sync.
+   Top-level `siriTokens/{token}` and `calendarTokens/{sha256(token)}` are
+   capability indexes for Cloud Functions. The
    security rules in `firestore.rules` only let users read/write their own
    subtree — the Siri Cloud Functions bypass rules via the Admin SDK.
 9. **Persisted store version migrations live in the store options.** See
@@ -214,16 +263,18 @@ Workout/History a11y, DietLog servings input, week-view all-day overflow,
 Add-Exercise dark mode, three AuthContext data-loss closures + cloud-error
 surfacing, and the workout-history UX / All-Workouts list). This retired the
 Batch-6 bundle-size finding. The Diet-plans feature (goal-based plans +
-`activeDietId` slice) also landed. All feature branches are merged and pruned —
-`main` is the single source of truth.
+`activeDietId` slice) also landed. On December 8, 2026 the deployed workout stack was
+merged as well: Oct 13 PowerBuilding, Oct 20 iPhone fix, Nov 16 lift maxes and Dec 7 cardio.
+`main` again matches the live site. Still unmerged and undeployed: the sync stale-replay
+fixes (`claude/sync-stale-replay-q3n8`, `claude/confident-bohr-61d597`).
 
-**Still genuinely pending:** the Siri **Cloud Functions** work (Batch 5 — the
-`todayDateString` UTC fallback in `functions/src/index.ts` and server-side
-recurrence expansion; `functions/` is untouched) and the **calendar recurrence
-engine** hardening (Batch 4 — `src/utils/calendar.ts`). Two Batch-6 side findings
-remain open: `useStore.startWorkout` undefined `routineId`, and the
-`Settings.tsx` data-export filename's banned `toISOString().split('T')[0]`.
-Tracked in `docs/AUDIT_STATE.md`; pending, not blocking.
+**Website released; backend/device acceptance pending:** Siri now consumes
+dated plans, validates/falls back to stored timezone, and expands calendar
+recurrences. iPhone integration adds a private workout subscription and a
+Shortcuts Calendar/Reminders bridge. New programs use dates only and match existing
+iPhone Workout slots; the sync response prepares per-occurrence completion notes.
+Device writeback remains unverified. See `docs/IPHONE_CALENDAR.md`. Client recurrence
+hardening and Batch-6 side findings are also local, not yet merged.
 
 ## Repo conventions
 

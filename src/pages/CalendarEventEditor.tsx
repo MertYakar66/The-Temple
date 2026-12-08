@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { format, parseISO, addMinutes } from 'date-fns';
 import {
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useCalendarStore } from '../store/useCalendarStore';
 import { LocationAutocomplete } from '../components/calendar/LocationAutocomplete';
+import { resolveCalendarEvent } from '../utils/calendar';
 import type {
   CalendarEvent,
   CalendarAlert,
@@ -53,16 +54,22 @@ export function CalendarEventEditor() {
   const deleteEvent = useCalendarStore((s) => s.deleteEvent);
   const deleteEventSeries = useCalendarStore((s) => s.deleteEventSeries);
   const getEvent = useCalendarStore((s) => s.getEvent);
+  const events = useCalendarStore((s) => s.events);
   const calendars = useCalendarStore((s) => s.calendars);
   const settings = useCalendarStore((s) => s.settings);
 
   const editableCalendars = calendars.filter((c) => !c.isReadOnly);
   const isEditing = !!eventId;
-  const existingEvent = isEditing ? getEvent(eventId) : null;
+  const resolvedEvent = eventId ? resolveCalendarEvent(events, eventId) : null;
+  const isOccurrence = !!resolvedEvent?.seriesMasterId && !getEvent(eventId || '');
+  const editingException = isOccurrence || !!resolvedEvent?.isRecurrenceException;
+  const existingEvent = resolvedEvent;
+  const existingStart = existingEvent?.startDate;
+  const existingEnd = existingEvent?.endDate;
 
   // Compute default start/end
-  const defaultStart = useMemo(() => {
-    if (existingEvent) return existingEvent.startDate;
+  const [defaultStart] = useState(() => {
+    if (existingStart) return existingStart;
     const d = prefillDate ? parseISO(prefillDate) : new Date();
     if (prefillHour) {
       d.setHours(parseInt(prefillHour), 0, 0, 0);
@@ -70,12 +77,12 @@ export function CalendarEventEditor() {
       d.setHours(d.getHours() + 1, 0, 0, 0);
     }
     return d.toISOString();
-  }, [existingEvent, prefillDate, prefillHour]);
+  });
 
-  const defaultEnd = useMemo(() => {
-    if (existingEvent) return existingEvent.endDate;
+  const [defaultEnd] = useState(() => {
+    if (existingEnd) return existingEnd;
     return addMinutes(parseISO(defaultStart), settings.defaultEventDuration).toISOString();
-  }, [existingEvent, defaultStart, settings.defaultEventDuration]);
+  });
 
   // Form state
   const [title, setTitle] = useState(existingEvent?.title || '');
@@ -99,7 +106,7 @@ export function CalendarEventEditor() {
       : settings.defaultAlertMinutes
   );
   const [recurrence, setRecurrence] = useState<RecurrenceFrequency | 'none'>(
-    existingEvent?.recurrenceRule?.frequency || 'none'
+    isOccurrence ? 'none' : existingEvent?.recurrenceRule?.frequency || 'none'
   );
   const [recurrenceInterval, setRecurrenceInterval] = useState(
     existingEvent?.recurrenceRule?.interval || 1
@@ -119,6 +126,7 @@ export function CalendarEventEditor() {
   );
   const [availability, setAvailability] = useState(existingEvent?.availabilityStatus || 'busy');
   const [showDelete, setShowDelete] = useState(false);
+  const [saveError, setSaveError] = useState('');
 
   const WEEKDAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const TRAVEL_OPTIONS = [
@@ -141,7 +149,15 @@ export function CalendarEventEditor() {
   const isRecurring = existingEvent?.recurrenceRule || existingEvent?.seriesMasterId;
 
   const handleSave = () => {
-    if (!title.trim()) return;
+    if (!title.trim() || !calendarId || !Number.isFinite(new Date(startDate).getTime()) || !Number.isFinite(new Date(endDate).getTime()) || endDate <= startDate) {
+      setSaveError('Add a title, choose a calendar, and set an end time after the start.'); return;
+    }
+    if (recurrence !== 'none' && (!Number.isInteger(recurrenceInterval) || recurrenceInterval < 1 || (recurrenceEndType === 'after_count' && (!Number.isInteger(recurrenceEndCount) || recurrenceEndCount < 1)))) {
+      setSaveError('Use a positive repeat interval and occurrence count.'); return;
+    }
+    if (recurrence !== 'none' && recurrenceEndType === 'on_date' && (!recurrenceEndDate || recurrenceEndDate < startDate.slice(0, 10))) {
+      setSaveError('Choose a repeat end date on or after the first event.'); return;
+    }
 
     const alerts: CalendarAlert[] = alertMinutes > 0
       ? [{ id: uuidv4(), amount: alertMinutes, unit: 'minutes' }]
@@ -160,7 +176,7 @@ export function CalendarEventEditor() {
               : {}),
             endType: recurrenceEndType,
             ...(recurrenceEndType === 'on_date' && recurrenceEndDate
-              ? { endDate: new Date(recurrenceEndDate).toISOString() }
+              ? { endDate: recurrenceEndDate }
               : {}),
             ...(recurrenceEndType === 'after_count' ? { endCount: recurrenceEndCount } : {}),
           }
@@ -192,7 +208,10 @@ export function CalendarEventEditor() {
       travelTime: travelTime > 0 ? travelTime : null,
     };
 
-    if (isEditing && eventId) {
+    if (isOccurrence && existingEvent) {
+      addEvent({ ...eventData, recurrenceRule: null, isRecurrenceException: true,
+        seriesMasterId: existingEvent.seriesMasterId!, originalDate: existingEvent.originalDate || existingEvent.startDate });
+    } else if (isEditing && eventId) {
       updateEvent(eventId, eventData);
     } else {
       addEvent(eventData);
@@ -218,16 +237,21 @@ export function CalendarEventEditor() {
     if (deleteAll) {
       deleteEventSeries(existingEvent?.seriesMasterId || eventId);
     } else {
-      deleteEvent(eventId);
+      if (existingEvent) useCalendarStore.getState().deleteEventOccurrence(existingEvent);
     }
     setShowDelete(false);
     navigate(-1);
   };
 
   const selectedCal = calendars.find((c) => c.id === calendarId);
+  if (eventId?.startsWith('iphone-')) return <div className="p-6 text-gray-900 dark:text-white"><p>Edit this appointment on your iPhone, then run Sync Temple Calendar.</p><button className="btn-secondary mt-3" onClick={() => navigate('/settings/calendar')}>Calendar connection</button></div>;
+  if (isEditing && !existingEvent) return <div className="p-6 text-gray-900 dark:text-white"><p>Event not found.</p><button className="btn-secondary mt-3" onClick={() => navigate('/calendar')}>Return to calendar</button></div>;
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+      {saveError && <p role="alert" className="p-4 text-sm text-red-600 dark:text-red-400">{saveError}</p>}
+      {editingException && <p className="p-4 text-sm text-primary-700 dark:text-primary-300">Editing this occurrence only. Other dates in the series stay unchanged.</p>}
+      {existingEvent?.recurrenceRule && !editingException && <p className="p-4 text-sm text-primary-700 dark:text-primary-300">Editing the repeating series. Changes apply to its unmodified occurrences.</p>}
       {/* Header */}
       <div className="bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 flex items-center justify-between">
         <button
@@ -381,6 +405,7 @@ export function CalendarEventEditor() {
               <label className="text-xs text-gray-500 dark:text-gray-400">Repeat</label>
               <select
                 value={recurrence}
+                disabled={editingException}
                 onChange={(e) => setRecurrence(e.target.value as RecurrenceFrequency | 'none')}
                 className="w-full text-sm bg-transparent text-gray-900 dark:text-white outline-none"
               >

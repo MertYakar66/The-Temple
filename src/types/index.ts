@@ -47,16 +47,26 @@ export interface Exercise {
   variations?: string[];
   imageUrl?: string;
   videoUrl?: string;
+  /** Library-only marker. Cardio rows are logged as timed sets with cardio metrics. */
+  category?: 'cardio';
 }
 
 export interface WorkoutSet {
+  durationSeconds?: number;
   id: string;
   reps: number;
   weight: number; // in kg
   completed: boolean;
   rir?: number | null; // Reps In Reserve (0-5); null clears
   rpe?: number; // Rate of Perceived Exertion (1-10)
-  notes?: string;
+  notes?: string | null; // null clears a per-set comment
+  // Cardio metrics (optional; null clears). Time is `durationSeconds`.
+  distanceKm?: number | null;
+  inclinePercent?: number | null;
+  speedKmh?: number | null;
+  level?: number | null;
+  avgHeartRate?: number | null;
+  calories?: number | null;
 }
 
 export interface ExerciseGoal {
@@ -71,6 +81,7 @@ export interface ExerciseGoal {
 }
 
 export interface WorkoutExercise {
+  trackingType?: 'reps' | 'duration';
   id: string;
   exerciseId: string;
   exercise: Exercise;
@@ -78,6 +89,7 @@ export interface WorkoutExercise {
   restSeconds: number;
   notes?: string;
   routineTarget?: {
+    prescription?: string;
     sets: number;
     reps: number;
     weight?: number;
@@ -86,6 +98,7 @@ export interface WorkoutExercise {
 }
 
 export interface WorkoutSession {
+  origin?: import('./training').WorkoutOrigin;
   id: string;
   name: string;
   date: string;
@@ -95,6 +108,28 @@ export interface WorkoutSession {
   notes?: string;
   routineId?: string;
   completed: boolean;
+  /** 'cardio' for the morning cardio session; missing means a lifting session. */
+  kind?: 'cardio';
+}
+
+/** One exercise of the daily cardio plan, with its default targets. */
+export interface CardioTarget {
+  id: string;
+  exerciseId: string;
+  minutes: number;
+  distanceKm: number | null;
+  inclinePercent: number | null;
+  speedKmh: number | null;
+  level: number | null;
+}
+
+/** The owner's editable morning cardio plan (persisted slice, v8). */
+export interface CardioPlan {
+  enabled: boolean;
+  /** 0=Sun .. 6=Sat, like Routine.dayOfWeek. */
+  days: number[];
+  exercises: CardioTarget[];
+  updatedAt: string;
 }
 
 export interface RoutineExercise {
@@ -125,6 +160,17 @@ export interface PersonalRecord {
   reps: number;
   date: string;
   workoutSessionId: string;
+}
+
+export type MainLift = 'bench' | 'squat' | 'deadlift' | 'ohp';
+
+/** Manually recorded 1RM used for percentage targets, separate from logged set PRs. */
+export interface LiftMaxEntry {
+  id: string;
+  lift: MainLift;
+  weightKg: number | null;
+  date: string;
+  recordedAt: string;
 }
 
 export interface WeeklyStats {
@@ -293,6 +339,7 @@ export interface DietStreak {
 // ============================================
 
 export interface CustomBlockExercise {
+  exerciseId?: string;
   name: string;
   lastSetIntensity: string;
   warmup: string;

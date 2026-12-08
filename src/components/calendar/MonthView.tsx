@@ -1,6 +1,7 @@
 import { useMemo, useState, useCallback, useRef } from 'react';
 import { format, isSameDay, isSameMonth, isToday, parseISO, isBefore, isAfter } from 'date-fns';
 import { useCalendarStore } from '../../store/useCalendarStore';
+import { useAppCalendar } from '../../hooks/useAppCalendar';
 import { getMonthGridDates, getWeekdayHeaders, getEventsForDate } from '../../utils/calendar';
 import { EventChip } from './EventChip';
 
@@ -18,8 +19,7 @@ function isInRange(d: Date, start: Date, end: Date): boolean {
 
 export function MonthView({ onSelectDate, onSelectEvent, onQuickCreate }: MonthViewProps) {
   const selectedDate = useCalendarStore((s) => s.selectedDate);
-  const events = useCalendarStore((s) => s.events);
-  const calendars = useCalendarStore((s) => s.calendars);
+  const { events, calendars } = useAppCalendar();
   const settings = useCalendarStore((s) => s.settings);
 
   // Memoize the parsed date — a fresh `new Date()` each render invalidates

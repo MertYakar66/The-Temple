@@ -1,16 +1,24 @@
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, X, Clock, Save, Play, Layers, Dumbbell, ChevronDown, ChevronRight, Edit2, Calendar, History } from 'lucide-react';
+import { Plus, X, Clock, Save, Play, Layers, Dumbbell, ChevronDown, ChevronRight, Edit2, History } from 'lucide-react';
 import { useStore } from '../store/useStore';
-import { blockPrograms } from '../data/blockPrograms';
-import type { BlockProgram } from '../data/minMaxProgram';
-import type { Exercise, Routine, CustomBlockExercise } from '../types';
+import { blockPrograms, getBlockProgram } from '../data/blockPrograms';
+
+import type { Exercise, Routine } from '../types';
 import { ExerciseSelector } from '../components/workout/ExerciseSelector';
 import { WorkoutExerciseCard } from '../components/workout/WorkoutExerciseCard';
 import { RestTimer } from '../components/workout/RestTimer';
 import { getCompletedSetCount, getTotalSetCount } from '../utils/workoutMetrics';
 import { RoutineGroupEditModal } from '../components/workout/RoutineGroupEditModal';
 import { pluralize } from '../utils/pluralize';
+import { DailyBriefing } from '../components/workout/DailyBriefing';
+import { FinishWorkoutDialog } from '../components/workout/FinishWorkoutDialog';
+import { useKeyboardOpen } from '../hooks/useKeyboardOpen';
+import { groupWorkoutExercises } from '../utils/workoutGroups';
+import { sessionWeekNumber } from '../utils/previousSession';
+import { CardioCard } from '../components/workout/CardioCard';
+import { isCardioRow, isCardioSession } from '../utils/cardio';
+import { useToday } from '../hooks/useToday';
 
 function ProgramAccordion({
   programName,
@@ -107,139 +115,11 @@ function ProgramAccordion({
   );
 }
 
-function BlockAccordion({ program, onStartFromBlock }: { program: BlockProgram; onStartFromBlock: (dayName: string, exercises: CustomBlockExercise[]) => void }) {
-  const navigate = useNavigate();
-  const [expanded, setExpanded] = useState(false);
-  const [expandedWeek, setExpandedWeek] = useState<string | null>(null);
-  const getBlockWeekDays = useStore((s) => s.getBlockWeekDays);
-
-  const totalWeeks = program.blocks.reduce((sum, b) => sum + b.weeks.length, 0);
-
-  const toggleWeek = (key: string) => {
-    setExpandedWeek(expandedWeek === key ? null : key);
-  };
-
-  return (
-    <div className="rounded-xl overflow-hidden border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800">
-      {/* Program Header: the navigate (Layers) control and the expand toggle are
-          sibling buttons — never nested interactive elements. */}
-      <div className="flex items-center">
-        <button
-          onClick={() => navigate(`/blocks?program=${program.id}`)}
-          aria-label={`Open ${program.name} block program`}
-          className="w-10 h-10 ml-4 my-4 rounded-lg bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center flex-shrink-0 hover:bg-purple-200 dark:hover:bg-purple-900/50 transition-colors"
-        >
-          <Layers className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-        </button>
-        <button
-          onClick={() => setExpanded(!expanded)}
-          aria-expanded={expanded}
-          className="flex-1 flex items-center gap-3 pl-3 pr-4 py-4 text-left hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-        >
-          <div className="flex-1 text-left">
-            <h3 className="font-bold text-gray-900 dark:text-white text-base">
-              {program.name}
-            </h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              {program.frequency} &middot; {totalWeeks} Weeks &middot; {program.blocks.length} Blocks
-            </p>
-          </div>
-          {expanded ? (
-            <ChevronDown className="w-5 h-5 text-gray-400 dark:text-gray-500 flex-shrink-0" />
-          ) : (
-            <ChevronRight className="w-5 h-5 text-gray-400 dark:text-gray-500 flex-shrink-0" />
-          )}
-        </button>
-      </div>
-
-      {/* Expanded: Blocks > Weeks > Days */}
-      {expanded && (
-        <div className="px-4 pb-4 space-y-3">
-          {program.blocks.map((block, blockIdx) => (
-            <div key={block.blockNumber}>
-              <p className="text-xs font-semibold text-gray-400 dark:text-gray-500 uppercase tracking-wide mb-2 px-1">
-                {block.blockName}
-              </p>
-              <div className="space-y-1">
-                {block.weeks.map((week, weekIdx) => {
-                  const weekKey = `${blockIdx}-${weekIdx}`;
-                  const isWeekExpanded = expandedWeek === weekKey;
-                  const customDays = getBlockWeekDays(program.id, blockIdx, weekIdx);
-                  const trainingDays = customDays.filter((d) => d.exercises.length > 0);
-
-                  return (
-                    <div key={weekKey} className="rounded-lg overflow-hidden border border-gray-100 dark:border-gray-700">
-                      <button
-                        onClick={() => toggleWeek(weekKey)}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                      >
-                        <div className="w-8 h-8 rounded-md bg-primary-50 dark:bg-primary-900/20 flex items-center justify-center flex-shrink-0">
-                          <Calendar className="w-4 h-4 text-primary-500 dark:text-primary-400" />
-                        </div>
-                        <div className="flex-1 text-left">
-                          <h4 className="font-semibold text-gray-900 dark:text-white text-sm">
-                            Week {week.weekNumber}
-                            {week.label !== `Week ${week.weekNumber}` && (
-                              <span className="ml-2 text-xs font-normal text-gray-400 dark:text-gray-500">
-                                ({week.label})
-                              </span>
-                            )}
-                          </h4>
-                          <p className="text-xs text-gray-500 dark:text-gray-400">
-                            {pluralize(trainingDays.length, 'training day')}
-                          </p>
-                        </div>
-                        {isWeekExpanded ? (
-                          <ChevronDown className="w-4 h-4 text-gray-400" />
-                        ) : (
-                          <ChevronRight className="w-4 h-4 text-gray-400" />
-                        )}
-                      </button>
-
-                      {/* Days inside each week */}
-                      {isWeekExpanded && (
-                        <div className="px-3 pb-2 space-y-1">
-                          {trainingDays.map((day, dayIdx) => (
-                            <div key={dayIdx} className="flex items-center gap-2">
-                              <button
-                                onClick={() => navigate(`/blocks?program=${program.id}&block=${blockIdx}&week=${weekIdx}&day=${day.dayName}`)}
-                                className="flex-1 flex items-center gap-3 p-2.5 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-                              >
-                                <div className="w-8 h-8 bg-accent-100 dark:bg-accent-900/30 rounded-md flex items-center justify-center">
-                                  <Dumbbell className="w-4 h-4 text-accent-600 dark:text-accent-400" />
-                                </div>
-                                <div className="text-left flex-1">
-                                  <h5 className="font-medium text-gray-900 dark:text-white text-sm">{day.dayName}</h5>
-                                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                                    {pluralize(day.exercises.length, 'exercise')}
-                                  </p>
-                                </div>
-                              </button>
-                              <button
-                                onClick={() => onStartFromBlock(day.dayName, day.exercises)}
-                                className="w-8 h-8 flex items-center justify-center rounded-lg bg-primary-100 dark:bg-primary-900/30 hover:bg-primary-200 dark:hover:bg-primary-900/50 transition-colors"
-                                title="Start Workout"
-                              >
-                                <Play className="w-4 h-4 text-primary-600 dark:text-primary-400" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function Workout() {
   const navigate = useNavigate();
+  // Fixed bars float over the fields on iOS while the keyboard is up; hide them while typing.
+  const typing = useKeyboardOpen();
+  const today = useToday();
   const currentSession = useStore((state) => state.currentSession);
   const routines = useStore((state) => state.routines);
   const user = useStore((state) => state.user);
@@ -252,16 +132,32 @@ export function Workout() {
   const updateSet = useStore((state) => state.updateSet);
   const removeSet = useStore((state) => state.removeSet);
   const toggleSetComplete = useStore((state) => state.toggleSetComplete);
+  const setCurrentSessionDate = useStore((state) => state.setCurrentSessionDate);
   const startWorkoutFromRoutine = useStore((state) => state.startWorkoutFromRoutine);
-  const startWorkoutFromBlock = useStore((state) => state.startWorkoutFromBlock);
+  const customPrograms = useStore((state) => state.customPrograms);
+  const trainingPlans = useStore((state) => state.trainingPlans);
+  const [expandedExercise, setExpandedExercise] = useState<{ sessionId: string; groupId: string | null } | null>(null);
+
+  // A session started here (name, routine or the daily briefing) replaces the
+  // start screen on the same route, so ScrollToTop does not fire; open it at the top.
+  const sessionId = currentSession?.id;
+  const previousSessionId = useRef(sessionId);
+  useLayoutEffect(() => {
+    if (sessionId && !previousSessionId.current) window.scrollTo(0, 0);
+    previousSessionId.current = sessionId;
+  }, [sessionId]);
 
   // Get user's preferred unit system, default to metric
   const unitSystem = user?.unitSystem || 'metric';
 
   const [showExerciseSelector, setShowExerciseSelector] = useState(false);
   const [showRestTimer, setShowRestTimer] = useState(false);
+  const [restSeconds, setRestSeconds] = useState(90);
+  const [restTimerKey, setRestTimerKey] = useState(0);
   const [workoutName, setWorkoutName] = useState('');
   const [showNameInput, setShowNameInput] = useState(false);
+  const [finishError, setFinishError] = useState('');
+  const [showFinish, setShowFinish] = useState(false);
 
   const handleStartEmptyWorkout = () => {
     setShowNameInput(true);
@@ -279,24 +175,19 @@ export function Workout() {
     startWorkoutFromRoutine(routineId);
   };
 
-  const handleStartFromBlock = (dayName: string, exercises: CustomBlockExercise[]) => {
-    startWorkoutFromBlock(dayName, exercises);
-  };
+
 
   const handleAddExercise = (exercise: Exercise) => {
     addExerciseToSession(exercise);
     setShowExerciseSelector(false);
-    // Auto-start rest timer when adding exercises after the first
-    if (currentSession && currentSession.exercises.length > 0) {
-      setShowRestTimer(true);
-    }
   };
 
   const handleEndWorkout = () => {
-    if (window.confirm('End this workout and save?')) {
-      endWorkout();
-      navigate('/');
-    }
+    const completed = currentSession ? getCompletedSetCount(currentSession.exercises) : 0;
+    if (!completed) { setFinishError('Complete at least one set to save this workout. Use Cancel if you did not train.'); return; }
+    setFinishError('');
+    setShowRestTimer(false);
+    setShowFinish(true);
   };
 
   const handleCancelWorkout = () => {
@@ -320,6 +211,10 @@ export function Workout() {
           </button>
         </div>
 
+        {/* Morning cardio, then the evening lifting briefing */}
+        <div className="mb-5"><CardioCard /></div>
+        <div className="mb-5"><DailyBriefing /></div>
+        <button className="btn-secondary w-full mb-5 flex items-center justify-between" onClick={() => navigate('/programs')}><span>Programs · Create, edit & schedule</span><ChevronRight className="w-4 h-4" /></button>
         {/* Name input modal */}
         {showNameInput && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
@@ -444,10 +339,10 @@ export function Workout() {
 
         {/* Blocks */}
         <div className="mt-6">
-          <h2 className="font-semibold text-gray-900 dark:text-white mb-3">Blocks</h2>
+          <h2 className="font-semibold text-gray-900 dark:text-white mb-3">Program library</h2>
           <div className="space-y-3">
-            {blockPrograms.map((p) => (
-              <BlockAccordion key={p.id} program={p} onStartFromBlock={handleStartFromBlock} />
+            {[...customPrograms, ...blockPrograms].map((p) => (
+              <button key={p.id} onClick={() => navigate(`/blocks?program=${p.id}`)} className="card w-full flex items-center gap-3 text-left"><Layers className="w-5 h-5 text-primary-500 shrink-0" /><span className="flex-1"><strong className="block text-gray-900 dark:text-white">{p.name}</strong><span className="text-xs text-gray-500 dark:text-gray-400">{p.blocks.reduce((count, block) => count + block.weeks.length, 0)} weeks · {p.frequency}</span></span><ChevronRight className="w-4 h-4" /></button>
             ))}
           </div>
         </div>
@@ -458,24 +353,39 @@ export function Workout() {
   // Active session - show workout logging
   const totalCompletedSets = getCompletedSetCount(currentSession.exercises);
   const totalSets = getTotalSetCount(currentSession.exercises);
+  const groups = groupWorkoutExercises(currentSession.exercises);
+  const expandedId = expandedExercise?.sessionId === currentSession.id ? expandedExercise.groupId
+    : groups.find((group) => group.entries.some((entry) => entry.exercise.sets.some((set) => !set.completed)))?.id ?? groups[0]?.id;
+  const weekNumber = sessionWeekNumber(currentSession, trainingPlans, (id) => customPrograms.find((program) => program.id === id) || getBlockProgram(id));
+  const cardioSession = isCardioSession(currentSession);
 
   return (
-    <div className="px-4 py-6 pb-32">
+    <div className="px-3 sm:px-4 py-5 pb-40">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between mb-4">
         <div>
+          {weekNumber && currentSession.origin && <p className="text-[11px] uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">Week {weekNumber} · Day {currentSession.origin.dayIndex + 1}</p>}
+          {cardioSession && <p className="text-[11px] uppercase tracking-wider text-amber-700 dark:text-amber-400 mb-1">Morning cardio</p>}
           <h1 className="text-xl font-bold text-gray-900 dark:text-white">{currentSession.name}</h1>
+          {/* Cardio can be logged later in the day (or another day) against the date it was done. */}
+          {cardioSession && <label className="mt-1 flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">Date
+            <input type="date" value={currentSession.date} max={today} onChange={(event) => setCurrentSessionDate(event.target.value)}
+              className="h-11 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-2 text-base text-gray-900 dark:text-white" />
+          </label>}
+          {finishError && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{finishError}</p>}
           <p className="text-sm text-gray-500 dark:text-gray-400">
             {totalCompletedSets}/{totalSets} sets completed
           </p>
         </div>
         <button
           onClick={handleCancelWorkout}
+          aria-label="Cancel workout"
           className="p-2 text-gray-500 hover:text-red-600 dark:hover:text-red-400 transition-colors"
         >
           <X className="w-6 h-6" />
         </button>
       </div>
+      <div role="progressbar" aria-label="Completed sets" aria-valuemin={0} aria-valuemax={totalSets || 1} aria-valuenow={totalCompletedSets} className="h-1 rounded-full bg-gray-200 dark:bg-gray-700 mb-5 overflow-hidden"><div className="h-full bg-primary-600 rounded-full" style={{ width: `${totalSets ? totalCompletedSets / totalSets * 100 : 0}%` }} /></div>
 
       {/* Exercises */}
       {currentSession.exercises.length === 0 ? (
@@ -490,33 +400,33 @@ export function Workout() {
           </button>
         </div>
       ) : (
-        <div className="space-y-4">
-          {currentSession.exercises.map((we, idx) => {
-            // Same exercise can appear multiple times in one day (different
-            // intensities). Compute this instance's 1-based occurrence and the
-            // total count so each card tracks its own previous-workout history.
-            const sameExercise = currentSession.exercises.filter(
-              (e) => e.exerciseId === we.exerciseId
-            );
-            const occurrence =
-              currentSession.exercises
-                .slice(0, idx + 1)
-                .filter((e) => e.exerciseId === we.exerciseId).length;
+        <div className="space-y-3">
+          {groups.map((group) => {
             return (
               <WorkoutExerciseCard
-                key={we.id}
-                workoutExercise={we}
-                onAddSet={() => addSetToExercise(we.id)}
-                onUpdateSet={(setId, updates) => updateSet(we.id, setId, updates)}
-                onRemoveSet={(setId) => removeSet(we.id, setId)}
-                onToggleSetComplete={(setId) => {
+                key={group.id}
+                group={group}
+                expanded={group.id === expandedId}
+                onToggleExpanded={() => setExpandedExercise({ sessionId: currentSession.id, groupId: group.id === expandedId ? null : group.id })}
+                onAddSet={addSetToExercise}
+                onUpdateSet={updateSet}
+                onRemoveSet={removeSet}
+                onToggleSetComplete={(exerciseId, setId) => {
+                  const we = currentSession.exercises.find((exercise) => exercise.id === exerciseId)!;
+                  const wasCompleted = we.sets.find((set) => set.id === setId)?.completed;
                   toggleSetComplete(we.id, setId);
-                  setShowRestTimer(true);
+                  const completed = useStore.getState().currentSession?.exercises.find((exercise) => exercise.id === we.id)?.sets.find((set) => set.id === setId)?.completed;
+                  if (!wasCompleted && completed) {
+                    setFinishError('');
+                    // Cardio has no rest between sets; ordinary rows in a cardio session still rest.
+                    if (isCardioRow(we)) return;
+                    setRestSeconds(we.restSeconds || 90);
+                    setRestTimerKey((key) => key + 1);
+                    setShowRestTimer(true);
+                  }
                 }}
-                onRemove={() => removeExerciseFromSession(we.id)}
+                onRemove={() => group.entries.forEach((entry) => removeExerciseFromSession(entry.exercise.id))}
                 unitSystem={unitSystem}
-                occurrence={occurrence}
-                instanceCount={sameExercise.length}
               />
             );
           })}
@@ -543,27 +453,40 @@ export function Workout() {
       )}
 
       {/* Rest timer */}
+      {showFinish && <FinishWorkoutDialog
+        completed={getCompletedSetCount(currentSession.exercises)}
+        total={getTotalSetCount(currentSession.exercises)}
+        scheduled={!!currentSession.origin?.workoutId}
+        cardio={cardioSession}
+        onClose={() => setShowFinish(false)}
+        onSave={() => { endWorkout(); navigate('/'); }}
+      />}
       {showRestTimer && (
-        <RestTimer onClose={() => setShowRestTimer(false)} />
+        // Hidden, not unmounted, while typing so the countdown keeps running.
+        <div hidden={typing}>
+          <RestTimer key={restTimerKey} defaultSeconds={restSeconds} onClose={() => setShowRestTimer(false)} />
+        </div>
       )}
 
       {/* Bottom action bar */}
       {currentSession.exercises.length > 0 && (
-        <div className="fixed bottom-20 left-0 right-0 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 p-4">
+        <div hidden={typing} className="fixed bottom-20 left-0 right-0 z-30 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700 p-4">
           <div className="max-w-lg mx-auto flex gap-3">
             <button
               onClick={() => setShowRestTimer(true)}
+              aria-label="Rest Timer"
               className="btn-secondary flex-1 flex items-center justify-center gap-2"
             >
               <Clock className="w-5 h-5" />
-              Rest Timer
+              Rest
             </button>
             <button
               onClick={handleEndWorkout}
+              aria-label="Finish Workout"
               className="btn-primary flex-1 flex items-center justify-center gap-2"
             >
               <Save className="w-5 h-5" />
-              Finish Workout
+              Finish
             </button>
           </div>
         </div>

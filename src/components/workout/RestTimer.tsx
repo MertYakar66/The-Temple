@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Play, Pause, RotateCcw, X } from 'lucide-react';
 
 interface RestTimerProps {
@@ -10,28 +10,34 @@ export function RestTimer({ defaultSeconds = 90, onClose }: RestTimerProps) {
   const [seconds, setSeconds] = useState(defaultSeconds);
   const [isRunning, setIsRunning] = useState(true);
   const [initialSeconds] = useState(defaultSeconds);
+  const [startedAt] = useState(Date.now);
+  const deadline = useRef(startedAt + defaultSeconds * 1000);
 
   useEffect(() => {
-    let interval: ReturnType<typeof setInterval> | null = null;
+    if (!isRunning) return;
+    const tick = () => setSeconds(Math.max(0, Math.ceil((deadline.current - Date.now()) / 1000)));
+    const interval = setInterval(tick, 250);
+    window.addEventListener('focus', tick);
+    document.addEventListener('visibilitychange', tick);
+    return () => { clearInterval(interval); window.removeEventListener('focus', tick); document.removeEventListener('visibilitychange', tick); };
+  }, [isRunning]);
 
-    if (isRunning && seconds > 0) {
-      interval = setInterval(() => {
-        setSeconds((s) => s - 1);
-      }, 1000);
-    } else if (seconds === 0) {
+  useEffect(() => {
+    if (seconds === 0) {
       // Play a sound or vibrate when timer ends
       if ('vibrate' in navigator) {
         navigator.vibrate([200, 100, 200]);
       }
     }
 
-    return () => {
-      if (interval) clearInterval(interval);
-    };
-  }, [isRunning, seconds]);
+  }, [seconds]);
 
-  const toggleTimer = () => setIsRunning(!isRunning);
+  const toggleTimer = () => {
+    if (!isRunning) deadline.current = Date.now() + seconds * 1000;
+    setIsRunning(!isRunning);
+  };
   const resetTimer = () => {
+    deadline.current = Date.now() + initialSeconds * 1000;
     setSeconds(initialSeconds);
     setIsRunning(true);
   };
@@ -45,7 +51,7 @@ export function RestTimer({ defaultSeconds = 90, onClose }: RestTimerProps) {
   const progress = (seconds / initialSeconds) * 100;
 
   return (
-    <div className="fixed bottom-20 left-4 right-4 max-w-lg mx-auto bg-gray-900 text-white rounded-xl p-4 shadow-lg z-40">
+    <div className="fixed bottom-40 left-4 right-4 max-w-lg mx-auto bg-gray-900 text-white rounded-xl p-4 shadow-lg z-40">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <div className="relative w-16 h-16">
@@ -87,6 +93,7 @@ export function RestTimer({ defaultSeconds = 90, onClose }: RestTimerProps) {
         <div className="flex items-center gap-2">
           <button
             onClick={toggleTimer}
+            aria-label={isRunning ? 'Pause rest timer' : 'Resume rest timer'}
             className="w-10 h-10 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition-colors"
           >
             {isRunning ? (
@@ -97,12 +104,14 @@ export function RestTimer({ defaultSeconds = 90, onClose }: RestTimerProps) {
           </button>
           <button
             onClick={resetTimer}
+            aria-label="Reset rest timer"
             className="w-10 h-10 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition-colors"
           >
             <RotateCcw className="w-5 h-5" />
           </button>
           <button
             onClick={onClose}
+            aria-label="Close rest timer"
             className="w-10 h-10 rounded-full bg-gray-800 hover:bg-gray-700 flex items-center justify-center transition-colors"
           >
             <X className="w-5 h-5" />

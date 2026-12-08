@@ -2,14 +2,18 @@ import { useState } from 'react';
 import { Search, X, ChevronRight } from 'lucide-react';
 import type { Exercise, MuscleGroup } from '../../types';
 import { useStore } from '../../store/useStore';
+import { isCardioExercise } from '../../utils/cardio';
 
 interface ExerciseSelectorProps {
   onSelect: (exercise: Exercise) => void;
   onClose: () => void;
 }
 
-const muscleGroups: { id: MuscleGroup | 'all'; label: string }[] = [
+type ExerciseFilter = MuscleGroup | 'all' | 'cardio';
+
+const muscleGroups: { id: ExerciseFilter; label: string }[] = [
   { id: 'all', label: 'All' },
+  { id: 'cardio', label: 'Cardio' },
   { id: 'chest', label: 'Chest' },
   { id: 'back', label: 'Back' },
   { id: 'shoulders', label: 'Shoulders' },
@@ -25,13 +29,13 @@ const muscleGroups: { id: MuscleGroup | 'all'; label: string }[] = [
 export function ExerciseSelector({ onSelect, onClose }: ExerciseSelectorProps) {
   const exercises = useStore((state) => state.exercises);
   const [search, setSearch] = useState('');
-  const [selectedMuscle, setSelectedMuscle] = useState<MuscleGroup | 'all'>('all');
+  const [selectedMuscle, setSelectedMuscle] = useState<ExerciseFilter>('all');
 
   const filteredExercises = exercises.filter((exercise) => {
     const matchesSearch = exercise.name.toLowerCase().includes(search.toLowerCase());
     const matchesMuscle =
       selectedMuscle === 'all' ||
-      exercise.muscleGroups.includes(selectedMuscle as MuscleGroup);
+      (selectedMuscle === 'cardio' ? isCardioExercise(exercise) : exercise.muscleGroups.includes(selectedMuscle));
     return matchesSearch && matchesMuscle;
   });
 
@@ -41,7 +45,9 @@ export function ExerciseSelector({ onSelect, onClose }: ExerciseSelectorProps) {
         <div className="flex items-center justify-between mb-3">
           <h2 className="text-lg font-semibold text-gray-900 dark:text-white">Add Exercise</h2>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close"
             className="p-2 -mr-2 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 dark:text-gray-400"
           >
             <X className="w-5 h-5" />
@@ -63,7 +69,9 @@ export function ExerciseSelector({ onSelect, onClose }: ExerciseSelectorProps) {
         <div className="flex gap-2 mt-3 overflow-x-auto pb-2 -mx-4 px-4">
           {muscleGroups.map((muscle) => (
             <button
+              type="button"
               key={muscle.id}
+              aria-pressed={selectedMuscle === muscle.id}
               onClick={() => setSelectedMuscle(muscle.id)}
               className={`px-3 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
                 selectedMuscle === muscle.id

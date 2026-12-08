@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  ChevronLeft,
   User,
   Target,
   Dumbbell,
@@ -28,10 +27,12 @@ import { useStore } from '../store/useStore';
 import { useDietStore } from '../store/useDietStore';
 import { useCalendarStore } from '../store/useCalendarStore';
 import { useDarkMode } from '../hooks/useDarkMode';
+import { getDateStamp } from '../utils/date';
 import { useAuth } from '../contexts/AuthContext';
 import { kgToDisplay, displayToKg, getWeightUnit } from '../utils/weight';
 import { deleteUserCloudData } from '../lib/firestoreSync';
 import { ReauthModal } from '../components/ReauthModal';
+import { SettingsHeader } from '../components/layout/SettingsHeader';
 import { validatePassword } from '../lib/passwordValidation';
 import type { TrainingGoal, ExperienceLevel, Equipment, UnitSystem, Sex } from '../types';
 
@@ -73,12 +74,7 @@ export function Settings() {
   const updateUser = useStore((state) => state.updateUser);
   const workoutSessions = useStore((state) => state.workoutSessions);
   const routines = useStore((state) => state.routines);
-  const weightEntries = useStore((state) => state.weightEntries);
   const personalRecords = useStore((state) => state.personalRecords);
-
-  // Diet & Calendar store data for export
-  const dietStore = useDietStore.getState();
-  const calendarStore = useCalendarStore.getState();
 
   // Dark mode
   const { theme, setTheme, isDark } = useDarkMode();
@@ -154,9 +150,9 @@ export function Settings() {
 
   if (!user) {
     return (
-      <div className="px-4 py-6 text-center">
+      <><SettingsHeader /><div className="px-4 py-6 text-center">
         <p className="text-gray-500">Please complete onboarding first</p>
-      </div>
+      </div></>
     );
   }
 
@@ -191,23 +187,9 @@ export function Settings() {
 
   const handleExportData = () => {
     const data = {
-      user,
-      workoutSessions,
-      routines,
-      personalRecords,
-      weightEntries,
-      diet: {
-        foodLog: dietStore.foodLog,
-        recipes: dietStore.recipes,
-        meals: dietStore.meals,
-        customFoods: dietStore.customFoods,
-        dietSettings: dietStore.dietSettings,
-      },
-      calendar: {
-        events: calendarStore.events,
-        calendars: calendarStore.calendars,
-        settings: calendarStore.settings,
-      },
+      ...useStore.getState().getCloudSyncData(),
+      diet: useDietStore.getState().getCloudSyncData(),
+      calendar: useCalendarStore.getState().getCloudSyncData(),
       exportedAt: new Date().toISOString(),
       version: '1.2.0',
     };
@@ -218,7 +200,7 @@ export function Settings() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `thetemple-export-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `thetemple-export-${getDateStamp()}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -248,19 +230,7 @@ export function Settings() {
 
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-      {/* Header */}
-      <header className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 z-10">
-        <div className="flex items-center">
-          <button
-            onClick={() => navigate(-1)}
-            className="flex items-center text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
-          >
-            <ChevronLeft className="w-5 h-5 mr-1" />
-            Back
-          </button>
-          <h1 className="ml-4 font-semibold text-gray-900 dark:text-white">Settings</h1>
-        </div>
-      </header>
+      <SettingsHeader />
 
       <div className="px-4 py-6 space-y-6">
         {/* Profile Section */}
@@ -440,6 +410,13 @@ export function Settings() {
           <h2 className="text-sm font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
             Integrations
           </h2>
+          <button
+            onClick={() => navigate('/settings/calendar')}
+            className="w-full card mb-3 text-left dark:bg-gray-800 dark:border-gray-700"
+          >
+            <span className="block font-medium text-gray-900 dark:text-white">iPhone Calendar</span>
+            <span className="text-sm text-gray-500 dark:text-gray-400">Workouts on your phone · appointments in your plan</span>
+          </button>
           <button
             onClick={() => navigate('/settings/siri')}
             className="w-full card dark:bg-gray-800 dark:border-gray-700 p-0 hover:shadow-md transition-shadow"

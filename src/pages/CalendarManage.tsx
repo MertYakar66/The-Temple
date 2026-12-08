@@ -88,7 +88,10 @@ export function CalendarManage() {
         </button>
       </div>
 
+      <button className="block mx-auto my-4 text-sm text-primary-600 dark:text-primary-400" onClick={() => navigate('/settings/calendar')}>Connect or manage iPhone Calendar →</button>
+
       <div className="max-w-lg mx-auto px-4 py-4 space-y-2">
+        <label className="flex items-center gap-3 bg-white dark:bg-gray-800 rounded-xl p-4 text-sm text-gray-900 dark:text-white"><input type="checkbox" checked={settings.showTrainingSchedule !== false} onChange={(event) => updateSettings({ showTrainingSchedule: event.target.checked })} /><span><strong className="block">Workout plan</strong><span className="text-xs text-gray-500 dark:text-gray-400">Scheduled sessions and automatic completion</span></span></label>
         {calendars.map((cal) => {
           const isDefault = cal.id === settings.defaultCalendarId;
           const isEditing = editingId === cal.id;

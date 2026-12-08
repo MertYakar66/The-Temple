@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { format } from 'date-fns';
+import { isValid } from 'date-fns';
 import {
   ChevronLeft,
   Search,
@@ -11,9 +11,10 @@ import {
   User,
 } from 'lucide-react';
 import { useDietStore } from '../store/useDietStore';
-import type { Food } from '../types';
+import type { Food, Recipe } from '../types';
+import { getDateStamp, parseDateStamp } from '../utils/date';
 
-type FoodTab = 'recent' | 'myfoods';
+type FoodTab = 'recent' | 'myfoods' | 'meals' | 'recipes';
 
 export function DietLog() {
   const navigate = useNavigate();
@@ -21,16 +22,22 @@ export function DietLog() {
   const dateParam = searchParams.get('date');
   // Normalize meal param to lowercase to match stored mealType values
   const mealParam = (searchParams.get('meal') || 'snack').toLowerCase();
-  const logDate = dateParam || format(new Date(), 'yyyy-MM-dd');
+  const logDate = dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && isValid(parseDateStamp(dateParam)) ? dateParam : getDateStamp();
+  const diaryPath = `/diet?date=${logDate}`;
 
   const getAllFoods = useDietStore((s) => s.getAllFoods);
   const customFoods = useDietStore((s) => s.customFoods);
   const recentFoodIds = useDietStore((s) => s.recentFoodIds);
   const logFood = useDietStore((s) => s.logFood);
   const getFood = useDietStore((s) => s.getFood);
+  const meals = useDietStore((s) => s.meals);
+  const recipes = useDietStore((s) => s.recipes);
+  const logMeal = useDietStore((s) => s.logMeal);
+  const logRecipe = useDietStore((s) => s.logRecipe);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedFood, setSelectedFood] = useState<Food | null>(null);
+  const [selectedRecipe, setSelectedRecipe] = useState<Recipe | null>(null);
   const [servings, setServings] = useState(1);
   // Raw text backing the servings <input> so it can hold transient empty/partial
   // values ('', '0', '0.', '.5') while typing; the numeric `servings` (used by
@@ -49,14 +56,14 @@ export function DietLog() {
       baseFoods = customFoods;
     } else {
       // Recent tab
-      baseFoods = recentFoods.length > 0 ? recentFoods : allFoods.slice(0, 20);
+      baseFoods = searchQuery.trim() ? allFoods : recentFoods.length > 0 ? recentFoods : allFoods;
     }
 
     if (!searchQuery) {
       return baseFoods;
     }
 
-    const query = searchQuery.toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
     return baseFoods.filter((f) => f.name.toLowerCase().includes(query));
   };
 
@@ -65,7 +72,7 @@ export function DietLog() {
   // Coerce a raw servings string to a valid number: NaN or sub-minimum → 0.25.
   const clampServings = (raw: string) => {
     const parsed = parseFloat(raw);
-    return Number.isNaN(parsed) || parsed < 0.25 ? 0.25 : parsed;
+    return !Number.isFinite(parsed) || parsed < 0.25 ? 0.25 : Math.min(parsed, 1000);
   };
 
   // On blur, settle the visible field back to a valid, clamped value.
@@ -76,13 +83,14 @@ export function DietLog() {
   };
 
   const handleLogFood = () => {
-    if (!selectedFood) return;
+    if (!selectedFood && !selectedRecipe) return;
 
     // Clamp at commit time so entry creation / macro math never receive NaN or
     // an empty string; a sub-minimum or empty value logs as 0.25.
     const finalServings = clampServings(servingsInput);
 
-    logFood({
+    if (selectedRecipe) logRecipe(selectedRecipe.id, finalServings, logDate, mealParam);
+    else if (selectedFood) logFood({
       date: logDate,
       mealType: mealParam,
       type: 'food',
@@ -93,16 +101,18 @@ export function DietLog() {
     // Reset the form to its default clean state.
     setServings(1);
     setServingsInput('1');
-    navigate('/diet');
+    navigate(diaryPath);
   };
 
   // Food selection view
-  if (selectedFood) {
+  if (selectedFood || selectedRecipe) {
+    const selected = selectedFood ?? selectedRecipe!;
+    const baseMacros = selectedFood?.macros ?? selectedRecipe!.macrosPerServing;
     const macros = {
-      calories: selectedFood.macros.calories * servings,
-      protein: selectedFood.macros.protein * servings,
-      carbs: selectedFood.macros.carbs * servings,
-      fat: selectedFood.macros.fat * servings,
+      calories: baseMacros.calories * servings,
+      protein: baseMacros.protein * servings,
+      carbs: baseMacros.carbs * servings,
+      fat: baseMacros.fat * servings,
     };
 
     return (
@@ -110,7 +120,7 @@ export function DietLog() {
         <header className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 z-10">
           <div className="flex items-center">
             <button
-              onClick={() => setSelectedFood(null)}
+              onClick={() => { setSelectedFood(null); setSelectedRecipe(null); setServings(1); setServingsInput('1'); }}
               className="flex items-center text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
             >
               <ChevronLeft className="w-5 h-5 mr-1" />
@@ -121,9 +131,9 @@ export function DietLog() {
 
         <div className="px-4 py-6 space-y-6">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{selectedFood.name}</h1>
+            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{selected.name}</h1>
             <p className="text-gray-500 dark:text-gray-400">
-              {selectedFood.servingSize}{selectedFood.servingUnit} per serving
+              {selectedFood ? `${selectedFood.servingSize}${selectedFood.servingUnit} per serving` : `${selectedRecipe!.servings} servings per recipe`}
             </p>
           </div>
 
@@ -135,7 +145,7 @@ export function DietLog() {
 
           {/* Servings */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Servings</label>
+            <label htmlFor="log-servings" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Servings</label>
             <div className="flex items-center gap-4">
               <button
                 onClick={() => {
@@ -148,6 +158,7 @@ export function DietLog() {
                 -
               </button>
               <input
+                id="log-servings"
                 type="number"
                 value={servingsInput}
                 onChange={(e) => setServingsInput(e.target.value)}
@@ -167,7 +178,7 @@ export function DietLog() {
               </button>
             </div>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              = {Math.round(selectedFood.servingSize * servings)}{selectedFood.servingUnit}
+              {selectedFood ? `= ${Math.round(selectedFood.servingSize * servings)}${selectedFood.servingUnit}` : `${servings} recipe servings`}
             </p>
           </div>
 
@@ -212,7 +223,7 @@ export function DietLog() {
       <header className="sticky top-0 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700 px-4 py-3 z-10">
         <div className="flex items-center justify-between">
           <button
-            onClick={() => navigate('/diet')}
+            onClick={() => navigate(diaryPath)}
             className="flex items-center text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white"
           >
             <ChevronLeft className="w-5 h-5 mr-1" />
@@ -244,7 +255,7 @@ export function DietLog() {
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <button
             onClick={() => setActiveTab('recent')}
             className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg font-medium transition-colors ${
@@ -267,9 +278,27 @@ export function DietLog() {
             <User className="w-4 h-4" />
             My Foods
           </button>
+          {(['meals', 'recipes'] as const).map((tab) => <button key={tab}
+            onClick={() => setActiveTab(tab)}
+            className={`py-2.5 px-4 rounded-lg font-medium ${activeTab === tab ? 'bg-primary-600 text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300'}`}>
+            {tab === 'meals' ? 'Saved Meals' : 'Recipes'}
+          </button>)}
         </div>
 
+        {(activeTab === 'meals' || activeTab === 'recipes') && <div className="space-y-2">
+          {(activeTab === 'meals' ? meals : recipes).filter((item) => item.name.toLowerCase().includes(searchQuery.trim().toLowerCase())).map((item) => <button
+            key={item.id} className="card w-full text-left" onClick={() => {
+              if (activeTab === 'meals') { logMeal(item.id, logDate, mealParam); navigate(diaryPath); }
+              else setSelectedRecipe(item as Recipe);
+            }}>
+            <span className="block font-semibold">{item.name}</span>
+            <span className="text-sm text-gray-500 dark:text-gray-400">{activeTab === 'meals' ? 'Add saved meal' : 'Choose servings'} · {Math.round('macrosPerServing' in item ? item.macrosPerServing.calories : item.totalMacros.calories)} cal</span>
+          </button>)}
+          {(activeTab === 'meals' ? meals : recipes).filter((item) => item.name.toLowerCase().includes(searchQuery.trim().toLowerCase())).length === 0 && <p className="text-gray-500 dark:text-gray-400">{searchQuery ? 'No matches found.' : `No saved ${activeTab} yet. Create one in the meal library.`}</p>}
+        </div>}
+
         {/* Section Label */}
+        {(activeTab === 'recent' || activeTab === 'myfoods') && <>
         <div className="flex items-center gap-2 text-gray-500 dark:text-gray-400">
           {activeTab === 'recent' ? <Clock className="w-4 h-4" /> : <User className="w-4 h-4" />}
           <span className="text-sm font-medium">
@@ -317,6 +346,7 @@ export function DietLog() {
             ))
           )}
         </div>
+        </>}
       </div>
     </div>
   );

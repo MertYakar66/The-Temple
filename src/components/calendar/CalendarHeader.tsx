@@ -57,12 +57,14 @@ export function CalendarHeader({
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-1">
           <button
+            aria-label="Manage calendars"
             onClick={onManageCalendars}
             className="p-2 text-gray-500 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
           >
             <CalendarIcon className="w-5 h-5" />
           </button>
           <button
+            aria-label="Calendar invitations"
             onClick={onInbox}
             className="p-2 text-gray-500 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 relative"
           >
@@ -74,6 +76,7 @@ export function CalendarHeader({
             )}
           </button>
           <button
+            aria-label="Calendar settings"
             onClick={onSettings}
             className="p-2 text-gray-500 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
           >
@@ -82,12 +85,14 @@ export function CalendarHeader({
         </div>
         <div className="flex items-center gap-1">
           <button
+            aria-label="Search calendar"
             onClick={onSearch}
             className="p-2 text-gray-500 dark:text-gray-400 hover:text-primary-600 dark:hover:text-primary-400 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
           >
             <Search className="w-5 h-5" />
           </button>
           <button
+            aria-label="Add event"
             onClick={onAddEvent}
             className="p-2 text-white bg-primary-600 hover:bg-primary-700 rounded-lg"
           >
@@ -99,11 +104,11 @@ export function CalendarHeader({
       {/* Title row with nav */}
       <div className="flex items-center justify-between mb-2">
         <div className="flex items-center gap-2">
-          <button onClick={onPrev} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+          <button aria-label="Previous calendar period" onClick={onPrev} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
             <ChevronLeft className="w-5 h-5" />
           </button>
           <h1 className="text-lg font-bold text-gray-900 dark:text-white min-w-0">{getTitle()}</h1>
-          <button onClick={onNext} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
+          <button aria-label="Next calendar period" onClick={onNext} className="p-1 text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200">
             <ChevronRight className="w-5 h-5" />
           </button>
         </div>

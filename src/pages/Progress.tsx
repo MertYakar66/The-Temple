@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useTrainingDays } from '../hooks/useTrainingDays';
 import {
   Trophy,
   TrendingUp,
@@ -15,6 +16,7 @@ import {
   Edit2,
   Check,
   X,
+  HeartPulse,
 } from 'lucide-react';
 import {
   LineChart,
@@ -34,11 +36,14 @@ import { isDateStampInRange, parseDateStamp, getDateStamp } from '../utils/date'
 import { getCompletedSetCount, getTotalVolume } from '../utils/workoutMetrics';
 import { kgToDisplay, displayToKg, getWeightUnit } from '../utils/weight';
 import type { WeightEntry } from '../types';
+import { LiftMaxPanel } from '../components/workout/LiftMaxPanel';
+import { cardioTotals, formatCardioTime, formatDistance, isCardioExercise, liftingSessions } from '../utils/cardio';
 
 type TimeRange = '7d' | '30d' | '90d' | 'all';
 type ProgressTab = 'workout' | 'nutrition' | 'body';
 
 export function Progress() {
+  const trainingDays = useTrainingDays();
   const workoutSessions = useStore((state) => state.workoutSessions);
   const personalRecords = useStore((state) => state.personalRecords);
   const exercises = useStore((state) => state.exercises);
@@ -144,14 +149,19 @@ export function Progress() {
     [workoutSessions, rangeStart, today]
   );
 
+  // Workout stats count lifting only: morning cardio is its own lane and gets
+  // its own summary card, so it never inflates the workout count or volume.
+  const liftingInRange = useMemo(() => liftingSessions(filteredSessions), [filteredSessions]);
+  const cardioInRange = useMemo(() => cardioTotals(filteredSessions), [filteredSessions]);
+
   // Calculate workout stats
-  const totalWorkouts = filteredSessions.length;
-  const totalVolume = filteredSessions.reduce(
+  const totalWorkouts = liftingInRange.length;
+  const totalVolume = liftingInRange.reduce(
     (total, ws) => total + getTotalVolume(ws.exercises),
     0
   );
 
-  const totalSets = filteredSessions.reduce(
+  const totalSets = liftingInRange.reduce(
     (total, ws) => total + getCompletedSetCount(ws.exercises),
     0
   );
@@ -160,7 +170,7 @@ export function Progress() {
   // single pass, then O(1) lookup per day (was O(days × sessions) every render).
   const workoutFrequencyData = useMemo(() => {
     const countByDay = new Map<string, number>();
-    for (const ws of filteredSessions) {
+    for (const ws of liftingInRange) {
       countByDay.set(ws.date, (countByDay.get(ws.date) ?? 0) + 1);
     }
     const days = eachDayOfInterval({ start: rangeStart, end: today });
@@ -171,13 +181,14 @@ export function Progress() {
         workouts: countByDay.get(dayStr) ?? 0,
       };
     });
-  }, [filteredSessions, rangeStart, today]);
+  }, [liftingInRange, rangeStart, today]);
 
-  // Get unique exercises that have been logged
+  // Get unique exercises that have been logged. Cardio is excluded: the chart
+  // below plots max weight, and cardio is logged as time at weight 0.
   const loggedExerciseIds = new Set(
     workoutSessions.flatMap((ws) => ws.exercises.map((e) => e.exerciseId))
   );
-  const loggedExercises = exercises.filter((e) => loggedExerciseIds.has(e.id));
+  const loggedExercises = exercises.filter((e) => loggedExerciseIds.has(e.id) && !isCardioExercise(e));
 
   // Get exercise progress data (convert to display unit)
   const exerciseHistoryRaw = selectedExercise
@@ -200,13 +211,12 @@ export function Progress() {
       agg.protein += entry.macros.protein;
       macrosByDay.set(entry.date, agg);
     }
-    const workoutDays = new Set(workoutSessions.map((ws) => ws.date));
 
     const days = eachDayOfInterval({ start: rangeStart, end: today });
     return days.map((day) => {
       const dayStr = getDateStamp(day);
       const macros = macrosByDay.get(dayStr) ?? { calories: 0, protein: 0 };
-      const hasWorkout = workoutDays.has(dayStr);
+      const hasWorkout = trainingDays.has(dayStr);
       const targets = {
         calories: dietSettings.goals.dailyCalories + (hasWorkout ? dietSettings.goals.trainingDayCalorieAdjustment : 0),
         protein: dietSettings.goals.dailyProtein + (hasWorkout ? dietSettings.goals.trainingDayProteinAdjustment : 0),
@@ -220,7 +230,7 @@ export function Progress() {
         logged: macros.calories > 0,
       };
     });
-  }, [foodLog, workoutSessions, rangeStart, today, dietSettings]);
+  }, [foodLog, trainingDays, rangeStart, today, dietSettings]);
 
   // Calculate diet stats
   const daysWithLogging = dietTrackingData.filter(d => d.logged).length;
@@ -266,6 +276,8 @@ export function Progress() {
       <div className="flex gap-2">
         <button
           onClick={() => setActiveTab('workout')}
+          aria-label="Workout"
+          aria-pressed={activeTab === 'workout'}
           className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-medium transition-colors ${
             activeTab === 'workout'
               ? 'bg-primary-600 text-white'
@@ -277,6 +289,8 @@ export function Progress() {
         </button>
         <button
           onClick={() => setActiveTab('nutrition')}
+          aria-label="Nutrition"
+          aria-pressed={activeTab === 'nutrition'}
           className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-medium transition-colors ${
             activeTab === 'nutrition'
               ? 'bg-primary-600 text-white'
@@ -288,6 +302,8 @@ export function Progress() {
         </button>
         <button
           onClick={() => setActiveTab('body')}
+          aria-label="Body"
+          aria-pressed={activeTab === 'body'}
           className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg font-medium transition-colors ${
             activeTab === 'body'
               ? 'bg-primary-600 text-white'
@@ -324,6 +340,7 @@ export function Progress() {
       {/* Workout Tab */}
       {activeTab === 'workout' && (
         <>
+          <LiftMaxPanel unitSystem={unitSystem} />
           {/* Stats overview */}
           <div className="grid grid-cols-3 gap-3">
             <div className="card text-center">
@@ -354,8 +371,34 @@ export function Progress() {
             </div>
           </div>
 
-          {/* Workout frequency chart */}
-          {filteredSessions.length > 0 && (
+          {/* Cardio summary for the selected range (only when there is some) */}
+          {cardioInRange.sessions > 0 && (
+            <section className="card" aria-labelledby="progress-cardio-heading">
+              <div className="flex items-center gap-2 mb-3">
+                <HeartPulse className="w-5 h-5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+                <h2 id="progress-cardio-heading" className="font-semibold text-gray-900 dark:text-white">Cardio</h2>
+              </div>
+              <dl className="grid grid-cols-3 gap-2 text-center">
+                <div className="flex flex-col-reverse">
+                  <dt className="text-xs text-gray-500 dark:text-gray-400">Sessions</dt>
+                  <dd className="text-lg font-bold text-gray-900 dark:text-white">{cardioInRange.sessions}</dd>
+                </div>
+                <div className="flex flex-col-reverse">
+                  <dt className="text-xs text-gray-500 dark:text-gray-400">Time</dt>
+                  <dd className="text-lg font-bold text-gray-900 dark:text-white">{formatCardioTime(cardioInRange.seconds)}</dd>
+                </div>
+                <div className="flex flex-col-reverse">
+                  <dt className="text-xs text-gray-500 dark:text-gray-400">Distance</dt>
+                  <dd className="text-lg font-bold text-gray-900 dark:text-white">
+                    {cardioInRange.distanceKm > 0 ? formatDistance(cardioInRange.distanceKm, unitSystem) : '—'}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          )}
+
+          {/* Workout frequency chart (lifting sessions) */}
+          {liftingInRange.length > 0 && (
             <div className="card">
               <h2 className="font-semibold text-gray-900 dark:text-white mb-4">Workout Frequency</h2>
               <div className="h-48">
