@@ -21,6 +21,10 @@ again matches https://thetemple.web.app. The stack, oldest first:
   slice, store v8, `/cardio` editor, Home card), lean session sync under the 1 MiB doc limit,
   and explicit-null `currentSession` keys (released Dec 7). See `docs/programs/cardio-tracker.md`.
 
+- `366ac71`: unit tests use a placeholder `demo-` Firebase config (`vite.config.ts` `test.env`).
+  CI is secret-free, and four suites that import `src/lib/firebase.ts` had failed there since
+  October with `auth/invalid-api-key`. A developer's `.env` hid it locally.
+
 Not included: the sync stale-replay fixes (`claude/sync-stale-replay-q3n8`,
 `claude/confident-bohr-61d597`), which are still unmerged and undeployed.
 
